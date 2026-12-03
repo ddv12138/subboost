@@ -174,8 +174,10 @@ function describeError(error: unknown): string {
 }
 
 function normalizeCountry(country: string | null | undefined): string | undefined {
-  // 出口观测国家直接落成国家组代码：DB-IP 的 `GB` 会在这里映射为预设的 `uk`
-  return normalizeObservedCountry(country) ?? undefined;
+  const code = country?.trim().toLowerCase();
+  if (!code || !/^[a-z]{2}$/.test(code)) return undefined;
+  // 保留所有已识别的国家码，同时沿用现有英国分组使用的 uk。
+  return normalizeObservedCountry(code) ?? code;
 }
 
 function normalizeFamily(

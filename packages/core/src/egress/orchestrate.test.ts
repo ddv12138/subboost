@@ -274,6 +274,17 @@ describe("observeNodeEgress failure handling", () => {
     expect(egressOf(updated)).toMatchObject({ status: "ok", country: "uk" });
   });
 
+  it.each([
+    ["CN", "cn"],
+    ["  br  ", "br"],
+    ["other", undefined],
+  ])("preserves observed country %s even without a matching group preset", async (country, expected) => {
+    const probe = fakeProbe(async () => ({ ip: "198.51.100.9", country }));
+    const [updated] = await observeNodeEgress({ nodes: [ssNode("Node")], probe, now: NOW });
+
+    expect(egressOf(updated)?.country).toBe(expected);
+  });
+
   it("rechecks when the relay chain changed even if the node itself did not", async () => {
     const target = ssNode("Node A", { "dialer-proxy": "Relay Group" });
     const relay = ssNode("Relay A");
