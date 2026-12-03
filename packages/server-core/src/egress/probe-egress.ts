@@ -88,11 +88,12 @@ function toResult(node: ParsedNode): EgressProbeNodeResult {
 /**
  * 探测一批节点的真实出口。
  *
- * 探测结束后一定会停止 Mihomo 进程并清理临时配置；单个节点失败只影响该节点的结果。
+ * 返回节点快照（含 `_meta.egress`）与面向接口的结果列表。探测结束后一定会停止
+ * Mihomo 进程并清理临时配置；单个节点失败只影响该节点的结果。
  */
 export async function probeNodeEgress(
   options: ProbeNodeEgressOptions
-): Promise<{ results: EgressProbeNodeResult[] }> {
+): Promise<{ results: EgressProbeNodeResult[]; nodes: ParsedNode[] }> {
   const deps = options.deps ?? {};
   const env = deps.resolveEnv ? deps.resolveEnv() : resolveEgressProbeEnvConfig();
   const ensureDatabase = deps.ensureDatabase ?? (() => ensureGeoIpDatabase({ databasePath: env.geoipDatabasePath }));
@@ -124,7 +125,7 @@ export async function probeNodeEgress(
       dialerProxyGroups: options.dialerProxyGroups,
       force: options.force,
     });
-    return { results: observed.map(toResult) };
+    return { nodes: observed, results: observed.map(toResult) };
   } finally {
     await batch.close().catch(() => {});
   }

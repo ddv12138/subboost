@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshNodeSnapshot } from "@subboost/server-core/subscription";
 import { prisma } from "@local/lib/prisma";
 import { runLocalSubscriptionAutoUpdateCron } from "@local/lib/auto-update-service";
+import { scheduleSubscriptionEgressDetection } from "@local/lib/egress-detection-service";
 
 vi.mock("@local/lib/crypto", () => ({
   decryptJson: vi.fn((ciphertext: string | null | undefined, fallback: unknown) =>
@@ -11,6 +12,14 @@ vi.mock("@local/lib/crypto", () => ({
     ciphertext ? JSON.parse(ciphertext.replace(/^json:/, "")) : {}
   ),
   encryptJson: vi.fn((value: unknown) => `encrypted:${JSON.stringify(value)}`),
+}));
+
+vi.mock("@local/lib/egress-detection-service", () => ({
+  isEgressDetectionEnabled: vi.fn(
+    (config: Record<string, unknown>) =>
+      Boolean((config.countryGroups as { enabled?: boolean } | undefined)?.enabled)
+  ),
+  scheduleSubscriptionEgressDetection: vi.fn(),
 }));
 
 vi.mock("@local/lib/prisma", () => ({
@@ -71,6 +80,7 @@ beforeEach(() => {
   vi.mocked(prisma.subscriptionAutoUpdateState.upsert).mockClear();
   vi.mocked(prisma.$transaction).mockClear();
   vi.mocked(refreshNodeSnapshot).mockReset();
+  vi.mocked(scheduleSubscriptionEgressDetection).mockReset();
 });
 
 describe("local subscription auto-update service", () => {
@@ -130,6 +140,35 @@ describe("local subscription auto-update service", () => {
         }),
       })
     );
+  });
+
+  it("starts background egress detection after a successful refresh without waiting for it", async () => {
+    vi.mocked(prisma.subscription.findMany).mockResolvedValue([
+      subscription({
+        encryptedConfig:
+          'json:{"sources":[{"id":"src-1","type":"url","content":"https://example.com/sub.yaml"}],"countryGroups":{"enabled":true,"countries":["jp"]}}',
+      }),
+    ] as never);
+    vi.mocked(refreshNodeSnapshot).mockResolvedValue({
+      nodes: [node],
+      subscriptionInfo: {},
+      savedSources: [{ id: "src-1", type: "url", content: "https://example.com/sub.yaml" }],
+      attemptedUrlFetch: true,
+      usedUrlFetch: true,
+      refreshableSourceCount: 1,
+      refreshedSourceCount: 1,
+      refreshedUrlSourceCount: 1,
+      refreshedStaticSourceCount: 0,
+      detachedSourceCount: 0,
+      failedSourceCount: 0,
+      failedSources: [],
+    } as never);
+    vi.mocked(scheduleSubscriptionEgressDetection).mockReturnValue(new Promise(() => undefined));
+
+    await expect(
+      runLocalSubscriptionAutoUpdateCron(new Date("2026-06-02T02:00:00.000Z"))
+    ).resolves.toBeDefined();
+    expect(scheduleSubscriptionEgressDetection).toHaveBeenCalledWith("sub-1");
   });
 });
 

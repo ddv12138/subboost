@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   importSourceUrlDirect: vi.fn(),
   fetchSourceUserInfoHeadersDirect: vi.fn(),
   getAppUrl: vi.fn(),
+  isEgressDetectionEnabled: vi.fn(),
+  scheduleSubscriptionEgressDetection: vi.fn(),
   prisma: {
     subscription: {
       findMany: vi.fn(),
@@ -92,6 +94,11 @@ vi.mock("./prisma", () => ({
   prisma: mocks.prisma,
 }));
 
+vi.mock("./egress-detection-service", () => ({
+  isEgressDetectionEnabled: mocks.isEgressDetectionEnabled,
+  scheduleSubscriptionEgressDetection: mocks.scheduleSubscriptionEgressDetection,
+}));
+
 vi.mock("./source-import", () => ({
   importSourceUrlDirect: mocks.importSourceUrlDirect,
   fetchSourceUserInfoHeadersDirect: mocks.fetchSourceUserInfoHeadersDirect,
@@ -147,6 +154,11 @@ describe("local subscription service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getAppUrl.mockReturnValue("http://127.0.0.1:3001");
+    mocks.isEgressDetectionEnabled.mockImplementation(
+      (config: Record<string, unknown>) =>
+        Boolean((config.countryGroups as { enabled?: boolean } | undefined)?.enabled)
+    );
+    mocks.scheduleSubscriptionEgressDetection.mockResolvedValue(null);
     mocks.prepareRefreshCacheResult.mockReturnValue({ ok: true, nodeCount: 1 });
     mocks.refreshNodeSnapshot.mockResolvedValue({
       nodes: [node("Fresh")],
@@ -387,6 +399,52 @@ describe("local subscription service", () => {
       }),
       include: { autoUpdateState: true },
     });
+  });
+
+  it("starts background egress detection after saving country group settings or nodes", async () => {
+    await createSubscription("owner-1", {
+      name: "Country groups",
+      nodes: [node("Tokyo")],
+      config: { countryGroups: { enabled: true, countries: ["jp"] } },
+    });
+    expect(mocks.scheduleSubscriptionEgressDetection).toHaveBeenCalledWith("sub-1");
+
+    mocks.scheduleSubscriptionEgressDetection.mockClear();
+    await createSubscription("owner-1", {
+      name: "Enabled urls only",
+      urls: ["https://example.com/sub"],
+      config: { countryGroups: { enabled: true, countries: ["jp"] } },
+    });
+    expect(mocks.scheduleSubscriptionEgressDetection).toHaveBeenCalledWith("sub-1");
+
+    mocks.scheduleSubscriptionEgressDetection.mockClear();
+    await createSubscription("owner-1", {
+      name: "Disabled",
+      nodes: [node("Tokyo")],
+      config: { countryGroups: { enabled: false, countries: ["jp"] } },
+    });
+    expect(mocks.scheduleSubscriptionEgressDetection).not.toHaveBeenCalled();
+
+    await updateSubscription("owner-1", "sub-1", {
+      nodes: [node("Osaka")],
+      config: { countryGroups: { enabled: true, countries: ["jp"] } },
+    });
+    expect(mocks.scheduleSubscriptionEgressDetection).toHaveBeenCalledWith("sub-1");
+
+    mocks.scheduleSubscriptionEgressDetection.mockClear();
+    await updateSubscription("owner-1", "sub-1", { name: "Renamed only" });
+    expect(mocks.scheduleSubscriptionEgressDetection).not.toHaveBeenCalled();
+  });
+
+  it("starts background egress detection after a refresh without waiting for it", async () => {
+    mocks.isEgressDetectionEnabled.mockReturnValue(true);
+    mocks.scheduleSubscriptionEgressDetection.mockReturnValue(new Promise(() => undefined));
+
+    await expect(refreshSubscription("owner-1", "sub-1")).resolves.toEqual({
+      ok: true,
+      body: { ok: true, nodeCount: 1 },
+    });
+    expect(mocks.scheduleSubscriptionEgressDetection).toHaveBeenCalledWith("sub-1");
   });
 
   it("builds fetch callbacks for refresh source imports", async () => {

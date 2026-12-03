@@ -24,6 +24,10 @@ import { getAppUrl } from "./env";
 import { prisma } from "./prisma";
 import { fetchSourceUserInfoHeadersDirect, importSourceUrlDirect } from "./source-import";
 import { normalizeLocalAutoUpdateIntervalSeconds } from "./auto-update-policy";
+import {
+  isEgressDetectionEnabled,
+  scheduleSubscriptionEgressDetection,
+} from "./egress-detection-service";
 
 export const MAX_NODES_PER_SUBSCRIPTION = 10000;
 export const CACHE_TTL_SECONDS = 3600;
@@ -195,6 +199,9 @@ export async function createSubscription(ownerId: string, body: unknown): Promis
     },
     include: { autoUpdateState: true },
   });
+  if (isEgressDetectionEnabled(config)) {
+    void scheduleSubscriptionEgressDetection(row.id);
+  }
   return formatSubscription(row);
 }
 
@@ -216,9 +223,10 @@ export async function updateSubscription(ownerId: string, id: string, body: unkn
   if (hasNodes) {
     data.encryptedNodes = encryptJson(normalizeSubscriptionNodeList(body.nodes));
   }
+  let nextConfig = currentSecrets.config;
   if (hasConfig) {
-    const config = buildLocalSubscriptionConfig(body, currentSecrets.config);
-    data.encryptedConfig = encryptJson(config);
+    nextConfig = buildLocalSubscriptionConfig(body, currentSecrets.config);
+    data.encryptedConfig = encryptJson(nextConfig);
   }
   if ("subscriptionInfo" in body) {
     data.encryptedSubscriptionInfo = encryptJson(normalizeSubscriptionInfoForPersistence(body.subscriptionInfo) ?? {});
@@ -241,6 +249,9 @@ export async function updateSubscription(ownerId: string, id: string, body: unkn
     data,
     include: { autoUpdateState: true },
   });
+  if ((hasConfig || hasNodes) && isEgressDetectionEnabled(nextConfig)) {
+    void scheduleSubscriptionEgressDetection(row.id);
+  }
   return formatSubscription(row);
 }
 
@@ -378,6 +389,9 @@ export async function refreshSubscription(ownerId: string, id: string) {
 
   const cachedAt = new Date();
   await persistRefreshSuccess({ subscriptionId: row.id, snapshot, config: secrets.config, cachedAt });
+  if (isEgressDetectionEnabled(secrets.config)) {
+    void scheduleSubscriptionEgressDetection(row.id);
+  }
   return {
     ok: true as const,
     body: buildManualRefreshSuccessResponseBody({

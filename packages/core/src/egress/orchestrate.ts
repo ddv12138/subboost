@@ -113,6 +113,47 @@ function isReusable(
   return Boolean(egress) && egress!.identityKey === identityKey && isUnexpired(egress!, now, ttlMs);
 }
 
+export interface EgressProbeTarget {
+  index: number;
+  node: ParsedNode;
+  identityKey: string;
+}
+
+export interface ListEgressProbeTargetsOptions {
+  nodes: ParsedNode[];
+  /** 当前时间（epoch 毫秒）。 */
+  now: number;
+  config?: Partial<EgressObservationConfig>;
+  /** 用于解析节点中转链的节点列表。 */
+  dialerNodes?: ParsedNode[];
+  /** 用于解析节点中转链的中转组。 */
+  dialerProxyGroups?: DialerProxyGroup[];
+  /** 手动重测：忽略已有结果，所有节点都成为目标。 */
+  force?: boolean;
+}
+
+/**
+ * 列出本次执行需要探测的节点。
+ *
+ * 与 `observeNodeEgress` 使用同一套有效期与连接身份判断，供后台调度在
+ * 启动探测进程前过滤掉仍可复用结果的订阅。
+ */
+export function listEgressProbeTargets(options: ListEgressProbeTargetsOptions): EgressProbeTarget[] {
+  const config = resolveConfig(options.config);
+  const context = {
+    nodes: options.dialerNodes ?? options.nodes,
+    dialerProxyGroups: options.dialerProxyGroups,
+  };
+  const targets: EgressProbeTarget[] = [];
+  options.nodes.forEach((node, index) => {
+    const identityKey = buildEgressIdentityKey(node, context);
+    if (options.force || !isReusable(readEgress(node), identityKey, options.now, config.ttlMs)) {
+      targets.push({ index, node, identityKey });
+    }
+  });
+  return targets;
+}
+
 function pickPrevious(group: NodeGroup, identityKey: string): EgressObservation | undefined {
   let picked: EgressObservation | undefined;
   for (const node of group.nodes) {
