@@ -25,6 +25,7 @@ describe("proxy group target helpers", () => {
     expect(getProxyGroupMemberKey({ kind: "node", name: "Node A" })).toBe("node:Node A");
     expect(getProxyGroupMemberKey({ kind: "module", id: "auto" })).toBe("module:auto");
     expect(getProxyGroupMemberKey({ kind: "custom", id: "media" })).toBe("custom:media");
+    expect(getProxyGroupMemberKey({ kind: "country", country: "us" })).toBe("country:us");
     expect(getProxyGroupMemberKey({ kind: "direct" })).toBe("direct:DIRECT");
     expect(getProxyGroupMemberKey({ kind: "reject" })).toBe("reject:REJECT");
   });

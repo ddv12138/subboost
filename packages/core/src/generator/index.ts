@@ -36,6 +36,7 @@ import type { DialerProxyGroup } from "@subboost/core/types/template-config";
 import { collectDnsPolicyEntries, configToYaml } from "./yaml";
 import { isMihomoSupportedProxyNode, normalizeMihomoVlessForGeneration } from "../mihomo/proxy-sanitizer";
 import { filterNodesByLatency } from "../node-speed-filter";
+import { getCountryGroupNodeNames, normalizeCountryGroupsConfig } from "@subboost/core/country-groups";
 import { chooseFallbackPolicyTarget, withBuiltinPolicyTargets } from "./policy-targets";
 
 export interface GenerateOptions {
@@ -251,8 +252,15 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
 
   const speedTest = options.speedTest;
   const speedTestEnabled = speedTest?.enabled ?? false;
+  // 国家组需要覆盖本国节点：在全局测速截断之前计算国家归属，超出最快 N 个也保留
+  const countryGroups = normalizeCountryGroupsConfig(config.countryGroups);
+  const countryGroupKeepNodeNames = countryGroups.enabled
+    ? getCountryGroupNodeNames(uniqueNodes, countryGroups.countries)
+    : undefined;
   const filteredNodes = speedTestEnabled
-    ? filterNodesByLatency(uniqueNodes, speedTest!.maxOutputNodes)
+    ? filterNodesByLatency(uniqueNodes, speedTest!.maxOutputNodes, {
+        keepNodeNames: countryGroupKeepNodeNames,
+      })
     : uniqueNodes;
 
   // 中转代理组依赖节点名称；订阅更新/重命名后可能出现“引用了不存在的节点”。
@@ -367,6 +375,7 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     customRuleSets,
     proxyGroupAdvanced,
     builtinRuleEdits,
+    countryGroups,
     cnIpNoResolve: config.cnIpNoResolve,
     experimentalCnUseCnRuleSet: config.experimentalCnUseCnRuleSet,
     proxyGroupNameOverrides,

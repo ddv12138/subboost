@@ -18,6 +18,7 @@ import { ensureCustomRuleId } from "@subboost/core/rules/custom-rule-utils";
 import { DEFAULT_SPEED_TEST_CONFIG, DEFAULT_SUBBOOST_CONFIG } from "@subboost/core/config/defaults";
 import { normalizeRuleModelFromConfig } from "@subboost/core/rules/rule-model";
 import { normalizeProxyGroupAdvancedConfig } from "@subboost/core/proxy-group-advanced";
+import { normalizeCountryGroupsConfig } from "@subboost/core/country-groups";
 import { normalizeProxyGroupTargetRef } from "@subboost/core/proxy-group-targets";
 import { applyEnabledSourcesToGenerateOptions } from "./source-enabled";
 
@@ -280,6 +281,10 @@ export function buildGenerateOptionsFromConfig(
     ruleOrder: normalizeProxyGroupOrder(config.ruleOrder),
   });
 
+  const countryGroups = isRecord(config.countryGroups)
+    ? normalizeCountryGroupsConfig(config.countryGroups)
+    : undefined;
+
   const userConfig: Partial<UserConfig> = {
     ...(enabledGroups ? { enabledGroups } : {}),
     ...(enabledRules ? { enabledRules } : {}),
@@ -295,6 +300,7 @@ export function buildGenerateOptionsFromConfig(
     ...(experimentalCnUseCnRuleSet !== undefined ? { experimentalCnUseCnRuleSet } : {}),
     ...(normalizePort(config.mixedPort) !== undefined ? { mixedPort: normalizePort(config.mixedPort) as number } : {}),
     ...(typeof config.allowLan === "boolean" ? { allowLan: config.allowLan } : {}),
+    ...(countryGroups ? { countryGroups } : {}),
   };
 
   const dialerProxyGroups = normalizeDialerProxyGroups(config.dialerProxyGroups);

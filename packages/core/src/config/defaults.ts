@@ -2,7 +2,7 @@ import { DEFAULT_DNS_CONFIG } from "@subboost/core/generator/dns";
 import { DEFAULT_RULE_PROVIDER_BASE_URL } from "@subboost/core/rules/metadata";
 import { TEMPLATES } from "@subboost/core/templates";
 import { SUBBOOST_TEMPLATE_CONFIG_SCHEMA } from "@subboost/core/templates/config-template";
-import type { ClashConfig, SpeedTestConfig, TemplateType, UserConfig } from "@subboost/core/types/config";
+import type { ClashConfig, CountryGroupsConfig, SpeedTestConfig, TemplateType, UserConfig } from "@subboost/core/types/config";
 import type { SubBoostTemplateConfig } from "@subboost/core/types/template-config";
 
 export const DEFAULT_SPEED_TEST_CONFIG = {
@@ -11,6 +11,11 @@ export const DEFAULT_SPEED_TEST_CONFIG = {
   timeout: 1000,
   concurrency: 10,
 } as const satisfies SpeedTestConfig;
+
+export const DEFAULT_COUNTRY_GROUPS_CONFIG: CountryGroupsConfig = {
+  enabled: false,
+  countries: [],
+};
 
 export const DEFAULT_SUBBOOST_CONFIG = {
   autoSelectStrategy: "url-test",
@@ -44,6 +49,7 @@ export function buildDefaultUserConfig(template: TemplateType): UserConfig {
     mixedPort: DEFAULT_SUBBOOST_CONFIG.mixedPort,
     allowLan: DEFAULT_SUBBOOST_CONFIG.allowLan,
     speedTest: { ...DEFAULT_SPEED_TEST_CONFIG },
+    countryGroups: { ...DEFAULT_COUNTRY_GROUPS_CONFIG, countries: [...DEFAULT_COUNTRY_GROUPS_CONFIG.countries] },
   };
 }
 

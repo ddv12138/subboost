@@ -1,0 +1,234 @@
+import { describe, expect, it } from "vitest";
+import { generateClashConfig } from "./index";
+import { generateProxyGroups } from "./proxy-groups";
+import type { CustomProxyGroup } from "@subboost/core/types/config";
+import type { ParsedNode } from "@subboost/core/types/node";
+
+function ssNode(name: string, patch: Record<string, unknown> = {}): ParsedNode {
+  return {
+    name,
+    type: "ss",
+    server: `${name.toLowerCase().replace(/\s+/g, "-")}.example.com`,
+    port: 8388,
+    cipher: "aes-128-gcm",
+    password: "secret",
+    ...patch,
+  } as ParsedNode;
+}
+
+function withEgress(node: ParsedNode, egress: { country?: string; status?: string }): ParsedNode {
+  return { ...node, _meta: { egress } } as unknown as ParsedNode;
+}
+
+function withLatency(node: ParsedNode, latency: number): ParsedNode {
+  return { ...node, _meta: { ...((node as unknown as { _meta?: object })._meta ?? {}), latency } } as unknown as ParsedNode;
+}
+
+function usNode(name: string): ParsedNode {
+  return withEgress(ssNode(name), { country: "us", status: "success" });
+}
+
+function jpNode(name: string): ParsedNode {
+  return withEgress(ssNode(name), { country: "jp", status: "success" });
+}
+
+function customGroup(id: string, name: string): CustomProxyGroup {
+  return { id, name, emoji: "C", groupType: "select" };
+}
+
+const baseOptions = {
+  ruleProviderBaseUrl: "https://rules.example.com",
+  testUrl: "https://probe.example.com/204",
+  testInterval: 120,
+  enabledModules: ["select", "auto", "ad", "global", "final"],
+};
+
+describe("country group generator", () => {
+  it("generates one url-test group per selected country with matching egress nodes", () => {
+    const groups = generateProxyGroups({
+      ...baseOptions,
+      nodes: [
+        usNode("US 01"),
+        jpNode("JP 01"),
+        withEgress(ssNode("HK 01"), { country: "hk", status: "success" }),
+      ],
+      countryGroups: { enabled: true, countries: ["us", "jp"] },
+    });
+
+    expect(groups.find((group) => group.name === "🇺🇸 美国自动")).toMatchObject({
+      type: "url-test",
+      url: "https://probe.example.com/204",
+      interval: 120,
+      proxies: ["US 01"],
+    });
+    expect(groups.find((group) => group.name === "🇯🇵 日本自动")).toMatchObject({
+      type: "url-test",
+      proxies: ["JP 01"],
+    });
+    expect(groups.some((group) => group.name === "🇭🇰 香港自动")).toBe(false);
+  });
+
+  it("generates no country groups when the feature is disabled", () => {
+    const nodes = [usNode("US 01"), jpNode("JP 01")];
+    const disabledGroups = generateProxyGroups({ ...baseOptions, nodes });
+    const explicitlyDisabledGroups = generateProxyGroups({
+      ...baseOptions,
+      nodes,
+      countryGroups: { enabled: false, countries: ["us", "jp"] },
+    });
+
+    expect(disabledGroups.some((group) => group.name === "🇺🇸 美国自动")).toBe(false);
+    expect(explicitlyDisabledGroups.some((group) => group.name === "🇺🇸 美国自动")).toBe(false);
+  });
+
+  it("adds country groups to 节点选择 right after 自动选择", () => {
+    const groups = generateProxyGroups({
+      ...baseOptions,
+      nodes: [usNode("US 01"), jpNode("JP 01")],
+      countryGroups: { enabled: true, countries: ["us", "jp"] },
+    });
+
+    const selectGroup = groups.find((group) => group.name === "🚀 节点选择");
+    expect(selectGroup?.proxies?.slice(0, 5)).toEqual([
+      "⚡ 自动选择",
+      "🇺🇸 美国自动",
+      "🇯🇵 日本自动",
+      "DIRECT",
+      "REJECT",
+    ]);
+  });
+
+  it("disambiguates country group names that clash with nodes and custom groups", () => {
+    const groups = generateProxyGroups({
+      ...baseOptions,
+      nodes: [usNode("🇺🇸 美国自动"), jpNode("JP 01")],
+      customProxyGroups: [customGroup("custom-jp", "🇯🇵 日本自动")],
+      countryGroups: { enabled: true, countries: ["us", "jp"] },
+    });
+
+    expect(groups.find((group) => group.name === "🇺🇸 美国自动 (2)")).toMatchObject({
+      type: "url-test",
+      proxies: ["🇺🇸 美国自动"],
+    });
+    expect(groups.find((group) => group.name === "🇯🇵 日本自动 (2)")).toMatchObject({
+      type: "url-test",
+      proxies: ["JP 01"],
+    });
+  });
+
+  it("treats built-in group names as reserved even when that group is disabled", () => {
+    const groups = generateProxyGroups({
+      ...baseOptions,
+      enabledModules: ["select", "auto"],
+      nodes: [usNode("US 01")],
+      proxyGroupNameOverrides: { ad: "🇺🇸 美国自动" },
+      countryGroups: { enabled: true, countries: ["us"] },
+    });
+
+    expect(groups.find((group) => group.name === "🚀 节点选择")?.proxies).toContain("🇺🇸 美国自动 (2)");
+    expect(groups.find((group) => group.name === "🇺🇸 美国自动 (2)")?.proxies).toEqual(["US 01"]);
+  });
+
+  it("generates an empty country group as a select group containing only REJECT", () => {
+    const groups = generateProxyGroups({
+      ...baseOptions,
+      nodes: [usNode("US 01")],
+      countryGroups: { enabled: true, countries: ["us", "jp"] },
+    });
+
+    expect(groups.find((group) => group.name === "🇯🇵 日本自动")).toMatchObject({
+      type: "select",
+      proxies: ["REJECT"],
+    });
+    expect(groups.find((group) => group.name === "🇺🇸 美国自动")?.type).toBe("url-test");
+  });
+
+  it("keeps info nodes and unconfirmed egress nodes out of country groups", () => {
+    const groups = generateProxyGroups({
+      ...baseOptions,
+      nodes: [
+        usNode("US 01"),
+        withEgress(ssNode("剩余流量: 10GB"), { country: "us", status: "success" }),
+        withEgress(ssNode("Unknown 01"), { status: "unknown" }),
+        withEgress(ssNode("Stale 01"), { country: "us", status: "expired" }),
+        withEgress(ssNode("Only IPv6 Country"), { country: "other", status: "success" }),
+      ],
+      countryGroups: { enabled: true, countries: ["us"] },
+    });
+
+    expect(groups.find((group) => group.name === "🇺🇸 美国自动")?.proxies).toEqual(["US 01"]);
+    const autoProxies = groups.find((group) => group.name === "⚡ 自动选择")?.proxies ?? [];
+    expect(autoProxies).toContain("Unknown 01");
+    expect(autoProxies).not.toContain("剩余流量: 10GB");
+    const selectProxies = groups.find((group) => group.name === "🚀 节点选择")?.proxies ?? [];
+    expect(selectProxies).toContain("剩余流量: 10GB");
+  });
+
+  it("lets advanced member config exclude or reorder country groups in 节点选择", () => {
+    const options = {
+      ...baseOptions,
+      nodes: [usNode("US 01"), jpNode("JP 01")],
+      countryGroups: { enabled: true, countries: ["us" as const, "jp" as const] },
+    };
+
+    const excluded = generateProxyGroups({
+      ...options,
+      proxyGroupAdvanced: { select: { excludedMembers: [{ kind: "country", country: "us" }] } },
+    });
+    const excludedSelect = excluded.find((group) => group.name === "🚀 节点选择")?.proxies ?? [];
+    expect(excludedSelect).not.toContain("🇺🇸 美国自动");
+    expect(excludedSelect).toContain("🇯🇵 日本自动");
+
+    const reordered = generateProxyGroups({
+      ...options,
+      proxyGroupAdvanced: {
+        select: {
+          memberOrder: [
+            { kind: "country", country: "jp" },
+            { kind: "module", id: "auto" },
+            { kind: "country", country: "us" },
+          ],
+        },
+      },
+    });
+    expect(reordered.find((group) => group.name === "🚀 节点选择")?.proxies?.slice(0, 3)).toEqual([
+      "🇯🇵 日本自动",
+      "⚡ 自动选择",
+      "🇺🇸 美国自动",
+    ]);
+  });
+
+  it("keeps selected-country nodes in the output beyond the global speed-test cap", () => {
+    const config = generateClashConfig({
+      nodes: [
+        withLatency(usNode("US 01"), 400),
+        withLatency(ssNode("HK 01"), 10),
+        withLatency(withEgress(ssNode("Unknown 01"), { status: "unknown" }), 50),
+      ],
+      userConfig: {
+        dnsYaml: "",
+        countryGroups: { enabled: true, countries: ["us"] },
+      },
+      speedTest: { enabled: true, maxOutputNodes: 1, timeout: 1000, concurrency: 10 },
+    });
+
+    expect((config.proxies ?? []).map((node) => node.name)).toEqual(["HK 01", "US 01"]);
+    expect((config["proxy-groups"] ?? []).find((group) => group.name === "🇺🇸 美国自动")?.proxies).toEqual([
+      "US 01",
+    ]);
+  });
+
+  it("keeps the global cap when country groups are disabled", () => {
+    const config = generateClashConfig({
+      nodes: [withLatency(usNode("US 01"), 400), withLatency(ssNode("HK 01"), 10)],
+      userConfig: {
+        dnsYaml: "",
+        countryGroups: { enabled: false, countries: ["us"] },
+      },
+      speedTest: { enabled: true, maxOutputNodes: 1, timeout: 1000, concurrency: 10 },
+    });
+
+    expect((config.proxies ?? []).map((node) => node.name)).toEqual(["HK 01"]);
+    expect((config["proxy-groups"] ?? []).some((group) => group.name === "🇺🇸 美国自动")).toBe(false);
+  });
+});
