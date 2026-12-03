@@ -49,6 +49,8 @@ export function NodeManagementNodeList({
   isListenerPortVisible,
   removeNode,
   restoreDeletedNode,
+  renderNodeEgress,
+  renderNodeEgressDetail,
 }: {
   nodes: ParsedNode[];
   deletedMarkedNodes: DeletedMarkedNode[];
@@ -76,6 +78,10 @@ export function NodeManagementNodeList({
   isListenerPortVisible: boolean;
   removeNode: (nodeName: string) => void;
   restoreDeletedNode: (originName: string) => void;
+  /** 节点出口状态标签，由节点管理区块注入。 */
+  renderNodeEgress?: (node: ParsedNode) => React.ReactNode;
+  /** 节点出口详情行，由节点管理区块注入。 */
+  renderNodeEgressDetail?: (node: ParsedNode) => React.ReactNode;
 }) {
   return (
     <>
@@ -117,7 +123,7 @@ export function NodeManagementNodeList({
                 return (
                   <div
                     key={node.name}
-                    className="flex items-center gap-2 text-xs bg-white/5 rounded px-2 py-1.5 group"
+                    className="flex flex-wrap items-center gap-2 text-xs bg-white/5 rounded px-2 py-1.5 group"
                   >
                     {editingNodeName === node.name ? (
                       <>
@@ -187,6 +193,7 @@ export function NodeManagementNodeList({
                             </button>
                           )}
                         </span>
+                        {renderNodeEgress?.(node)}
                         {isListenerPortVisible && (
                           <>
                             <span className="text-[10px] text-white/40 whitespace-nowrap">监听端口:</span>
@@ -317,6 +324,7 @@ export function NodeManagementNodeList({
                         </button>
                       </>
                     )}
+                    {renderNodeEgressDetail?.(node)}
                   </div>
                 );
               })}
