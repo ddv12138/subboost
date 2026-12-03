@@ -7,7 +7,7 @@ import type { CustomRule } from "@subboost/core/types/config";
 
 function ruleTargetToText(target: CustomRule["target"]): string {
   if (typeof target === "string") return target;
-  return `${target.kind}:${target.id}`;
+  return target.kind === "country" ? `country:${target.country}` : `${target.kind}:${target.id}`;
 }
 
 export function CustomRulesPreview({

@@ -129,6 +129,9 @@ vi.mock("@subboost/core/proxy-group-name", () => ({
     override || module.name,
 }));
 vi.mock("@subboost/core/proxy-group-targets", () => ({
+  MISSING_COUNTRY_GROUP_TARGET: "REJECT",
+  normalizeProxyGroupTargetRef: (value: unknown) =>
+    value && typeof value === "object" ? value : null,
   resolveProxyGroupTargetName: (
     target: unknown,
     options: {
@@ -374,6 +377,37 @@ describe("ProxyGroupsAddedRuleSets", () => {
 
     expect(html).toContain("https://cdn.example/plain-rule.txt");
     expect(html).not.toContain("geosite/hidden");
+  });
+
+  it("offers enabled country groups and saves the country code as the rule set target", () => {
+    mocks.store.countryGroups = { enabled: true, countries: ["jp"] };
+    mocks.store.nodes = [];
+
+    const { html } = renderAdded({
+      0: moduleItem.key,
+      1: {
+        path: "geosite/rule-a.mrs",
+        targetValue: "country:jp",
+        noResolve: false,
+      },
+    });
+
+    expect(html).toContain("🇯🇵 日本自动");
+
+    mocks.captures.buttons
+      .find((props: any) => props.title === "保存规则集")
+      .onClick();
+
+    expect(mocks.store.moveModuleRule).toHaveBeenCalledWith("auto", "rule-a", {
+      kind: "country",
+      id: "jp",
+    });
+    expect(mocks.store.updateModuleRule).toHaveBeenCalledWith("country:jp", "rule-a", {
+      id: "rule-a",
+      name: "Rule A",
+      behavior: "domain",
+      path: "geosite/rule-a.mrs",
+    });
   });
 
   it("saves module rule edits across module and custom targets", () => {

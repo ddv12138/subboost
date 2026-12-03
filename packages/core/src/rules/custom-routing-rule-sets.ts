@@ -1,6 +1,10 @@
 import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
-import { normalizeProxyGroupTargetRef } from "@subboost/core/proxy-group-targets";
+import {
+  MISSING_COUNTRY_GROUP_TARGET,
+  normalizeProxyGroupTargetRef,
+} from "@subboost/core/proxy-group-targets";
+import { isCountryGroupCountry } from "@subboost/core/country-group-codes";
 import type { CustomProxyGroup, CustomRuleSet, ProxyGroupRuleTarget } from "@subboost/core/types/config";
 import {
   buildRuleSetUrlFromPath,
@@ -9,10 +13,13 @@ import {
 } from "@subboost/core/rules/rule-model";
 
 export type CustomRoutingRuleSetTarget = {
-  kind: "module" | "custom";
+  kind: "module" | "custom" | "country";
+  /** 国家组使用两位国家代码，其余为组 id。 */
   id: string;
   name: string;
   value: string;
+  /** 目标国家组当前不可用：规则集仍可见，但生成时会落到 REJECT。 */
+  disabled?: boolean;
 };
 
 export type CustomRoutingRuleSetItem = {
@@ -30,7 +37,7 @@ export type CustomRoutingRuleSetItem = {
 };
 
 export function getRuleSetTargetValue(target: {
-  kind: "module" | "custom";
+  kind: "module" | "custom" | "country";
   id: string;
 }): string {
   return `${target.kind}:${target.id}`;
@@ -38,7 +45,7 @@ export function getRuleSetTargetValue(target: {
 
 export function parseRuleSetTargetValue(
   value: string,
-): { kind: "module" | "custom"; id: string } | null {
+): { kind: "module" | "custom" | "country"; id: string } | null {
   const trimmed = value.trim();
   if (trimmed.startsWith("module:")) {
     const id = trimmed.slice("module:".length).trim();
@@ -48,6 +55,10 @@ export function parseRuleSetTargetValue(
     const id = trimmed.slice("custom:".length).trim();
     return id ? { kind: "custom", id } : null;
   }
+  if (trimmed.startsWith("country:")) {
+    const id = trimmed.slice("country:".length).trim().toLowerCase();
+    return isCountryGroupCountry(id) ? { kind: "country", id } : null;
+  }
   return null;
 }
 
@@ -56,9 +67,20 @@ export { buildRuleSetUrlFromPath, extractRuleSetPathFromUrl, normalizeRuleSetPat
 function resolveRuleSetTarget(
   targetValue: ProxyGroupRuleTarget,
   customProxyGroups: CustomProxyGroup[],
-  proxyGroupNameOverrides?: Record<string, string>
+  proxyGroupNameOverrides?: Record<string, string>,
+  countryGroupNames?: Record<string, string>
 ): CustomRoutingRuleSetTarget | null {
   const targetRef = normalizeProxyGroupTargetRef(targetValue);
+  if (targetRef?.kind === "country") {
+    const name = countryGroupNames?.[targetRef.country];
+    return {
+      kind: "country",
+      id: targetRef.country,
+      name: name?.trim() || MISSING_COUNTRY_GROUP_TARGET,
+      value: getRuleSetTargetValue({ kind: "country", id: targetRef.country }),
+      ...(name?.trim() ? {} : { disabled: true }),
+    };
+  }
   if (targetRef?.kind === "module") {
     const proxyModule = PROXY_GROUP_MODULES.find((module) => module.id === targetRef.id);
     if (!proxyModule) return null;
@@ -114,10 +136,12 @@ export function collectCustomRoutingRuleSets({
   customRuleSets,
   customProxyGroups,
   proxyGroupNameOverrides,
+  countryGroupNames,
 }: {
   customRuleSets: CustomRuleSet[];
   customProxyGroups: CustomProxyGroup[];
   proxyGroupNameOverrides?: Record<string, string>;
+  countryGroupNames?: Record<string, string>;
 }): CustomRoutingRuleSetItem[] {
   const items: CustomRoutingRuleSetItem[] = [];
 
@@ -127,6 +151,7 @@ export function collectCustomRoutingRuleSets({
       rule.target,
       customProxyGroups,
       proxyGroupNameOverrides,
+      countryGroupNames,
     );
     if (!target) continue;
     items.push({

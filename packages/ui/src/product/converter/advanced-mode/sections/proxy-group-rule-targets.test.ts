@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildManualRuleTargets, listCustomRulesForTarget } from "./proxy-group-rule-targets";
+import {
+  buildManualRuleTargets,
+  buildRuleTargetChoices,
+  describeRuleTarget,
+  getRuleTargetSelectValue,
+  listCustomRulesForTarget,
+  parseRuleTargetValue,
+} from "./proxy-group-rule-targets";
 
 describe("proxy group rule targets", () => {
   it("lists custom rules that target the exact normalized group name", () => {
@@ -32,5 +39,43 @@ describe("proxy group rule targets", () => {
       { kind: "module", id: "auto", name: "⚡ Auto Override" },
       { kind: "custom", id: "custom-1", name: "Custom" },
     ]);
+  });
+
+  it("offers enabled country groups as rule targets", () => {
+    const targets = buildManualRuleTargets({
+      enabledProxyGroups: ["auto"],
+      customProxyGroups: [],
+      countryGroups: { enabled: true, countries: ["jp"] },
+    });
+
+    expect(targets.filter((target) => target.kind === "country")).toEqual([
+      { kind: "country", id: "jp", name: "🇯🇵 日本自动" },
+    ]);
+    expect(
+      buildManualRuleTargets({
+        enabledProxyGroups: ["auto"],
+        customProxyGroups: [],
+        countryGroups: { enabled: false, countries: ["jp"] },
+      }).filter((target) => target.kind === "country")
+    ).toEqual([]);
+  });
+
+  it("keeps country targets bound to the country code in select values", () => {
+    const countryTarget = { kind: "country" as const, country: "jp" as const };
+    const options = {
+      moduleNames: {},
+      customProxyGroups: [],
+      countryGroupNames: { jp: "🇯🇵 日本自动" },
+    };
+
+    expect(getRuleTargetSelectValue(countryTarget, options)).toBe("country:jp");
+    expect(parseRuleTargetValue("country:jp")).toEqual(countryTarget);
+    expect(parseRuleTargetValue("country:other")).toBe("country:other");
+    expect(parseRuleTargetValue("🚀 节点选择")).toBe("🚀 节点选择");
+    expect(describeRuleTarget(countryTarget, options)).toBe("🇯🇵 日本自动");
+    expect(describeRuleTarget(countryTarget, { moduleNames: {} })).toBe("REJECT");
+    expect(
+      buildRuleTargetChoices([{ kind: "country", id: "jp", name: "🇯🇵 日本自动" }])
+    ).toEqual([{ value: "country:jp", label: "🇯🇵 日本自动", kind: "country" }]);
   });
 });

@@ -20,9 +20,12 @@ import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
 import { cn } from "@subboost/ui/lib/utils";
 import { useProductApiAdapter } from "@subboost/ui/product/api-adapter";
 import type { CustomProxyGroup, RuleSetDraft } from "@subboost/ui/store/config-store";
-import type {
-  CustomRuleListItem,
-  ProxyGroupRuleTarget,
+import type { ProxyGroupRuleTarget as CoreRuleTarget } from "@subboost/core/types/config";
+import {
+  getRuleTargetContainerId,
+  toStoredRuleTarget,
+  type CustomRuleListItem,
+  type ProxyGroupRuleTarget,
 } from "./proxy-group-rule-targets";
 import {
   ProxyGroupManualRuleRow,
@@ -33,7 +36,7 @@ import {
 } from "./proxy-group-rule-row";
 import { CnIpNoResolveHelpButton, ExperimentalCnRuleHelpButton } from "./proxy-groups-module-rules-help";
 
-type MoveTarget = { kind: "module" | "custom"; id: string };
+type MoveTarget = { kind: "module" | "custom" | "country"; id: string };
 type ActiveRuleRow = EffectiveModuleRule & { state: "active" };
 type InactiveRuleRow = ProxyGroupRule & { source: "preset"; state: "removed" | "moved" };
 type RuleRow = ActiveRuleRow | InactiveRuleRow;
@@ -47,7 +50,7 @@ type CnCandidateRule = {
 };
 
 function isModuleRuleMoveTarget(target: ProxyGroupRuleTarget): target is ProxyGroupRuleTarget & MoveTarget {
-  return target.kind === "module" || target.kind === "custom";
+  return target.kind === "module" || target.kind === "custom" || target.kind === "country";
 }
 
 function isCnCandidateRule(value: unknown): value is CnCandidateRule {
@@ -119,7 +122,7 @@ export function ProxyGroupsModuleRulesPanel({
   onAddRuleToCustomGroup: (groupId: string, rule: RuleSetDraft) => void;
   onRemoveRule: (ruleId: string) => void;
   onMoveRule: (ruleId: string, target: MoveTarget) => void;
-  onMoveManualRule: (ruleId: string, targetName: string) => void;
+  onMoveManualRule: (ruleId: string, target: CoreRuleTarget) => void;
   onRemoveManualRule: (index: number) => void;
   onRestoreRule: (ruleId: string) => void;
   onResetRuleTarget: (ruleId: string) => void;
@@ -200,8 +203,9 @@ export function ProxyGroupsModuleRulesPanel({
         id: group.id,
         name: group.name,
       })),
+      ...manualRuleTargets.filter((target) => target.kind === "country"),
     ],
-    [customProxyGroups, proxyGroupNameOverrides, visibleProxyGroupModules],
+    [customProxyGroups, manualRuleTargets, proxyGroupNameOverrides, visibleProxyGroupModules],
   );
 
   React.useEffect(() => {
@@ -278,7 +282,7 @@ export function ProxyGroupsModuleRulesPanel({
       if (target.kind === "module") {
         onAddRulesToModule(target.id, [rule]);
       } else {
-        onAddRuleToCustomGroup(target.id, rule);
+        onAddRuleToCustomGroup(getRuleTargetContainerId(target), rule);
       }
       onChangeExperimentalCnUseCnRuleSet(false);
     },
@@ -386,7 +390,7 @@ export function ProxyGroupsModuleRulesPanel({
               item={item}
               targets={manualRuleTargets}
               currentTargetName={moduleDisplayName}
-              onMove={(nextItem, target) => onMoveManualRule(nextItem.rule.id, target.name)}
+              onMove={(nextItem, target) => onMoveManualRule(nextItem.rule.id, toStoredRuleTarget(target))}
               onRemove={({ index }) => onRemoveManualRule(index)}
             />
           ))}

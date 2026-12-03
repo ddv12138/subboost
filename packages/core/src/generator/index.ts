@@ -11,6 +11,7 @@ import {
   generateProxyGroups,
   generateRules,
   generateRuleProviders,
+  resolveCountryGroupNameRecordForGeneration,
   PROXY_GROUP_MODULES,
   isSubscriptionInfoNodeName,
 } from "./proxy-groups";
@@ -328,6 +329,19 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     proxyProviderNames
   ) as unknown as ProxyGroup[];
 
+  // 国家组名称：代理组与规则目标共用同一份映射，组名带冲突序号时规则仍指向正确的国家组
+  const countryGroupNameRecord = resolveCountryGroupNameRecordForGeneration({
+    nodeNames: outputNodes.map((node) => node.name),
+    moduleNames: Object.fromEntries(
+      PROXY_GROUP_MODULES.map((mod) => [
+        mod.id,
+        resolveProxyGroupModuleName(mod, proxyGroupNameOverrides?.[mod.id]),
+      ])
+    ),
+    customProxyGroups: activeCustomProxyGroups,
+    countryGroups,
+  });
+
   // 生成选项
   const generateOpts = {
     nodes: outputNodes,
@@ -341,6 +355,7 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     proxyGroupAdvanced,
     builtinRuleEdits,
     countryGroups,
+    countryGroupNames: countryGroupNameRecord,
     cnIpNoResolve: config.cnIpNoResolve,
     experimentalCnUseCnRuleSet: config.experimentalCnUseCnRuleSet,
     proxyGroupNameOverrides,

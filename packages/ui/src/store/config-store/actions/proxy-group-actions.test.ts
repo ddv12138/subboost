@@ -656,4 +656,74 @@ describe("createProxyGroupActions", () => {
     expect(getState().proxyGroupNameOverrides).toEqual({});
     expect(getState().customRules[0].target).toBe("🤖 AI 服务");
   });
+
+  it("moves a builtin rule onto an enabled country group by country code", () => {
+    const { actions, getState } = createHarness({
+      countryGroups: { enabled: true, countries: ["jp"] },
+    });
+
+    actions.moveModuleRule("ai", "openai", { kind: "country", id: "jp" });
+
+    expect(getState().builtinRuleEdits["module:ai:openai"]).toMatchObject({
+      target: { kind: "country", country: "jp" },
+    });
+    expect(getState().enabledProxyGroups).not.toContain("country:jp");
+  });
+
+  it("ignores moves onto a country group that is not enabled", () => {
+    const { actions, getState } = createHarness({
+      countryGroups: { enabled: true, countries: ["us"] },
+    });
+    const before = getState().builtinRuleEdits;
+
+    actions.moveModuleRule("ai", "openai", { kind: "country", id: "jp" });
+
+    expect(getState().builtinRuleEdits).toBe(before);
+  });
+
+  it("adds, updates, and removes rule sets on a country group container", () => {
+    const { actions, getState } = createHarness({
+      countryGroups: { enabled: true, countries: ["jp"] },
+    });
+
+    actions.addModuleRules("country:jp", [
+      { id: "set-1", name: "媒体规则集", behavior: "domain", path: "geosite/media.mrs" },
+    ]);
+    expect(getState().customRuleSets).toEqual([
+      expect.objectContaining({ id: "set-1", target: { kind: "country", country: "jp" } }),
+    ]);
+
+    actions.updateModuleRule("country:jp", "set-1", { name: "改名后的规则集" });
+    expect(getState().customRuleSets[0]).toMatchObject({
+      name: "改名后的规则集",
+      target: { kind: "country", country: "jp" },
+    });
+
+    actions.removeModuleRule("country:jp", "set-1");
+    expect(getState().customRuleSets).toEqual([]);
+  });
+
+  it("moves a rule set between a custom group and a country group", () => {
+    const { actions, getState } = createHarness({
+      countryGroups: { enabled: true, countries: ["jp"] },
+      customProxyGroups: [
+        { id: "custom-1", name: "Custom Group", emoji: "", groupType: "select" },
+      ],
+      customRuleSets: [
+        {
+          id: "set-1",
+          name: "媒体规则集",
+          behavior: "domain",
+          path: "geosite/media.mrs",
+          target: "Custom Group",
+        },
+      ],
+    });
+
+    actions.moveModuleRule("custom-1", "set-1", { kind: "country", id: "jp" });
+    expect(getState().customRuleSets[0].target).toEqual({ kind: "country", country: "jp" });
+
+    actions.moveModuleRule("country:jp", "set-1", { kind: "custom", id: "custom-1" });
+    expect(getState().customRuleSets[0].target).toBe("Custom Group");
+  });
 });

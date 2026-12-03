@@ -11,7 +11,14 @@ import {
   isCountryGroupCountry,
   normalizeCountryGroupsConfig,
   readNodeEgressCountry,
+  resolveCountryGroupNameRecord,
 } from "@subboost/core/country-groups";
+import {
+  collectCountryGroupRuleReferences,
+  findCountryGroupRuleReferences,
+  formatCountryGroupRemovalBlockedReason,
+  type CountryGroupRuleReferenceSources,
+} from "@subboost/core/country-group-rule-references";
 import { filterEnabledSourceNodes } from "@subboost/core/subscription/source-enabled";
 import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
 import type { CountryGroupCountry, CountryGroupsConfig } from "@subboost/core/types/config";
@@ -148,5 +155,53 @@ export function planCountryGroupSelection(
     ok: true,
     changed: true,
     config: { enabled: normalized.enabled, countries: [...normalized.countries, raw] },
+  };
+}
+
+export interface CountryGroupRuleTargetOption {
+  country: CountryGroupCountry;
+  name: string;
+}
+
+/**
+ * 当前可以选作规则目标的国家组：只在功能开启时提供，名称与生成器一致。
+ *
+ * `reservedNames` 传入已占用的组名（内置组、自定义组、节点名），保证冲突序号与生成结果相同。
+ */
+export function buildCountryGroupRuleTargetOptions(options: {
+  countryGroups?: CountryGroupsConfig | null;
+  reservedNames?: Iterable<string>;
+}): CountryGroupRuleTargetOption[] {
+  const record = buildCountryGroupNameRecord(options);
+  return Object.entries(record).map(([country, name]) => ({
+    country: country as CountryGroupCountry,
+    name,
+  }));
+}
+
+/**
+ * 「国家代码 → 生成的组名」映射，供规则目标解析使用。
+ */
+export function buildCountryGroupNameRecord(options: {
+  countryGroups?: CountryGroupsConfig | null;
+  reservedNames?: Iterable<string>;
+}): Record<string, string> {
+  return resolveCountryGroupNameRecord({
+    countryGroups: options.countryGroups ?? undefined,
+    reservedNames: options.reservedNames,
+  });
+}
+
+/**
+ * 取消勾选国家前的守卫：仍被规则引用时阻止，并列出引用位置。
+ */
+export function createCountryGroupRemovalGuard(
+  sources: CountryGroupRuleReferenceSources
+): CountryGroupRemovalGuard {
+  const references = collectCountryGroupRuleReferences(sources);
+  return (country) => {
+    const matched = findCountryGroupRuleReferences(references, country);
+    if (matched.length === 0) return { allowed: true };
+    return { allowed: false, reason: formatCountryGroupRemovalBlockedReason(country, matched) };
   };
 }

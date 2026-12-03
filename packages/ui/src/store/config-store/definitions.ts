@@ -288,7 +288,7 @@ export interface ConfigActions {
   moveModuleRule: (
     moduleId: string,
     ruleId: string,
-    target: { kind: "module" | "custom"; id: string }
+    target: { kind: "module" | "custom" | "country"; id: string }
   ) => void;
   restoreModuleRule: (moduleId: string, ruleId: string) => void;
   resetModuleRuleTarget: (moduleId: string, ruleId: string) => void;

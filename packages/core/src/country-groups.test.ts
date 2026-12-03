@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  COUNTRY_GROUP_COUNTRY_CODES,
   COUNTRY_GROUP_PRESETS,
   getCountryGroupDisplayName,
   normalizeCountryGroupsConfig,
@@ -27,6 +28,10 @@ describe("country group settings", () => {
       "ca",
       "au",
     ]);
+  });
+
+  it("keeps the rule-target country codes in sync with the presets", () => {
+    expect([...COUNTRY_GROUP_COUNTRY_CODES]).toEqual(COUNTRY_GROUP_PRESETS.map((preset) => preset.id));
   });
 
   it("defaults to disabled with an empty country list", () => {

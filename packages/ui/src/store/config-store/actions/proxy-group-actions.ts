@@ -7,16 +7,46 @@ import { getModuleRuleOrderKey, isPresetModuleRule } from "@subboost/core/genera
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
 import type { ConfigActions, RuleSetDraft } from "../definitions";
 import type { GetState, SetAndGenerateConfig, SetState } from "../store-types";
+import { ruleTargetsEqual } from "@subboost/core/proxy-group-targets";
+import type { CustomProxyGroup, ProxyGroupRuleTarget } from "@subboost/core/types/config";
 import {
   appendUniqueCustomRuleSets,
   findBuiltinRuleEditKeyByTarget,
+  getCountryContainerId,
+  getStateCountryGroupNameRecord,
   normalizeRuleOrderForState,
   normalizeRuleSetDraft,
   resolveMoveTargetName,
+  resolveRuleSetContainerTarget,
   resolveRuleSetContainerTargetName,
   retargetBuiltinRuleEdits,
+  ruleSetBelongsToContainer,
   updateBuiltinRuleEdit,
+  type RuleSetContainerTarget,
 } from "./proxy-group-rule-set-helpers";
+
+/**
+ * 移动目标转成规则集容器：国家组按国家代码定位，内置组/自定义组沿用显示名。
+ */
+function resolveMoveContainer(
+  target: { kind: "module" | "custom" | "country"; id: string },
+  customProxyGroups: CustomProxyGroup[],
+  proxyGroupNameOverrides: Record<string, string> | undefined,
+  countryGroupNames: Record<string, string>
+): RuleSetContainerTarget | null {
+  if (target.kind === "country") {
+    return resolveRuleSetContainerTarget(
+      getCountryContainerId(target.id),
+      customProxyGroups,
+      proxyGroupNameOverrides,
+      countryGroupNames
+    );
+  }
+  const inlineTarget = { kind: target.kind as "module" | "custom", id: target.id };
+  const name = resolveMoveTargetName(inlineTarget, customProxyGroups, proxyGroupNameOverrides);
+  if (!name) return null;
+  return { kind: inlineTarget.kind, containerId: target.id, name, storedTarget: name };
+}
 
 type ProxyGroupActions = Pick<
   ConfigActions,
@@ -167,13 +197,15 @@ export function createProxyGroupActions(
       if (!Array.isArray(rules) || rules.length === 0) return;
 
       setAndGenerateConfig((state) => {
-        const target = resolveRuleSetContainerTargetName(
+        const container = resolveRuleSetContainerTarget(
           id,
           state.customProxyGroups,
           state.proxyGroupNameOverrides,
+          getStateCountryGroupNameRecord(state)
         );
-        if (!target) return state;
-        const proxyModule = PROXY_GROUP_MODULES.find((item) => item.id === id);
+        if (!container) return state;
+        const proxyModule =
+          container.kind === "module" ? PROXY_GROUP_MODULES.find((item) => item.id === id) : undefined;
         let nextBuiltinRuleEdits = state.builtinRuleEdits;
         const customDrafts: RuleSetDraft[] = [];
         for (const draft of rules) {
@@ -189,7 +221,11 @@ export function createProxyGroupActions(
           }
           customDrafts.push(normalized);
         }
-        const nextCustomRuleSets = appendUniqueCustomRuleSets(state.customRuleSets, customDrafts, target);
+        const nextCustomRuleSets = appendUniqueCustomRuleSets(
+          state.customRuleSets,
+          customDrafts,
+          container.storedTarget
+        );
         if (
           nextCustomRuleSets.length === state.customRuleSets.length &&
           nextBuiltinRuleEdits === state.builtinRuleEdits
@@ -217,13 +253,16 @@ export function createProxyGroupActions(
       if (!id || !rid) return;
 
       setAndGenerateConfig((state) => {
-        const target = resolveRuleSetContainerTargetName(
+        const container = resolveRuleSetContainerTarget(
           id,
           state.customProxyGroups,
           state.proxyGroupNameOverrides,
+          getStateCountryGroupNameRecord(state)
         );
-        if (!target) return state;
-        const index = state.customRuleSets.findIndex((item) => item.id === rid && item.target === target);
+        if (!container) return state;
+        const index = state.customRuleSets.findIndex(
+          (item) => item.id === rid && ruleSetBelongsToContainer(item.target, container)
+        );
         if (index < 0) return state;
 
         const normalized = normalizeRuleSetDraft({
@@ -234,7 +273,7 @@ export function createProxyGroupActions(
         if (!normalized) return state;
 
         const nextCustomRuleSets = state.customRuleSets.map((item, itemIndex) =>
-          itemIndex === index ? { ...normalized, target } : item
+          itemIndex === index ? { ...normalized, target: container.storedTarget } : item
         );
 
         return {
@@ -266,13 +305,18 @@ export function createProxyGroupActions(
           };
         }
 
-        const target = resolveRuleSetContainerTargetName(
+        const container = resolveRuleSetContainerTarget(
           id,
           state.customProxyGroups,
           state.proxyGroupNameOverrides,
+          getStateCountryGroupNameRecord(state)
         );
-        if (!target) return state;
-        const movedBuiltinKey = findBuiltinRuleEditKeyByTarget(state.builtinRuleEdits, target, rid);
+        if (!container) return state;
+        const movedBuiltinKey = findBuiltinRuleEditKeyByTarget(
+          state.builtinRuleEdits,
+          container.storedTarget,
+          rid
+        );
         if (movedBuiltinKey) {
           const nextBuiltinRuleEdits = updateBuiltinRuleEdit(state.builtinRuleEdits, movedBuiltinKey, { enabled: false });
           return {
@@ -284,7 +328,7 @@ export function createProxyGroupActions(
           };
         }
         const nextCustomRuleSets = state.customRuleSets.filter(
-          (ruleSet) => !(ruleSet.id === rid && ruleSet.target === target)
+          (ruleSet) => !(ruleSet.id === rid && ruleSetBelongsToContainer(ruleSet.target, container))
         );
         if (nextCustomRuleSets.length === state.customRuleSets.length) return state;
         return {
@@ -302,23 +346,26 @@ export function createProxyGroupActions(
       const rid = (ruleId || "").trim();
       const targetId = (target?.id || "").trim();
       if (!sourceId || !rid || !targetId) return;
-      if (target.kind !== "module" && target.kind !== "custom") return;
+      if (target.kind !== "module" && target.kind !== "custom" && target.kind !== "country") return;
 
       setAndGenerateConfig((state) => {
         const sourceModule = PROXY_GROUP_MODULES.find((m) => m.id === sourceId);
-        const targetName = resolveMoveTargetName(
+        const countryGroupNames = getStateCountryGroupNameRecord(state);
+        const targetContainer = resolveMoveContainer(
           target,
           state.customProxyGroups,
           state.proxyGroupNameOverrides,
+          countryGroupNames
         );
-        if (!targetName) return state;
-        const sourceTarget = resolveRuleSetContainerTargetName(
+        if (!targetContainer) return state;
+        const sourceContainer = resolveRuleSetContainerTarget(
           sourceId,
           state.customProxyGroups,
           state.proxyGroupNameOverrides,
+          countryGroupNames
         );
-        if (!sourceTarget) return state;
-        if (sourceTarget === targetName) return state;
+        if (!sourceContainer) return state;
+        if (ruleTargetsEqual(sourceContainer.storedTarget, targetContainer.storedTarget)) return state;
         if (target.kind === "module" && targetId === sourceId) return state;
 
         let nextEnabledProxyGroups = state.enabledProxyGroups;
@@ -330,7 +377,7 @@ export function createProxyGroupActions(
         }
 
         const customRuleSetIndex = state.customRuleSets.findIndex(
-          (ruleSet) => ruleSet.id === rid && ruleSet.target === sourceTarget
+          (ruleSet) => ruleSet.id === rid && ruleSetBelongsToContainer(ruleSet.target, sourceContainer)
         );
         if (customRuleSetIndex >= 0) {
           const targetModule = target.kind === "module"
@@ -350,13 +397,15 @@ export function createProxyGroupActions(
               (ruleSet, index) =>
                 index !== customRuleSetIndex &&
                 ruleSet.id === rid &&
-                ruleSet.target === targetName
+                ruleSetBelongsToContainer(ruleSet.target, targetContainer)
             )
           ) {
             nextCustomRuleSets = state.customRuleSets.filter((_, index) => index !== customRuleSetIndex);
           } else {
             nextCustomRuleSets = state.customRuleSets.map((ruleSet, index) =>
-              index === customRuleSetIndex ? { ...ruleSet, target: targetName } : ruleSet
+              index === customRuleSetIndex
+                ? { ...ruleSet, target: targetContainer.storedTarget }
+                : ruleSet
             );
           }
           return {
@@ -372,10 +421,14 @@ export function createProxyGroupActions(
           };
         }
 
-        const movedBuiltinKey = findBuiltinRuleEditKeyByTarget(state.builtinRuleEdits, sourceTarget, rid);
+        const movedBuiltinKey = findBuiltinRuleEditKeyByTarget(
+          state.builtinRuleEdits,
+          sourceContainer.storedTarget,
+          rid
+        );
         if (movedBuiltinKey) {
           const nextBuiltinRuleEdits = updateBuiltinRuleEdit(state.builtinRuleEdits, movedBuiltinKey, {
-            target: targetName,
+            target: targetContainer.storedTarget,
             enabled: true,
           });
           return {
@@ -392,7 +445,7 @@ export function createProxyGroupActions(
         if (!sourceModule || !isPresetModuleRule(sourceModule, rid)) return state;
         const key = getModuleRuleOrderKey(sourceId, rid);
         const nextBuiltinRuleEdits = updateBuiltinRuleEdit(state.builtinRuleEdits, key, {
-          target: targetName,
+          target: targetContainer.storedTarget,
           enabled: true,
         });
         return {

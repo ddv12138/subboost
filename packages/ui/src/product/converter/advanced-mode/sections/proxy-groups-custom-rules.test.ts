@@ -276,7 +276,7 @@ describe("ProxyGroupsCustomRules", () => {
           "Legacy Target",
         ],
         existingRules: [],
-        onImport: mocks.store.addCustomRules,
+        onImport: expect.any(Function),
       }),
     );
 
@@ -326,6 +326,68 @@ describe("ProxyGroupsCustomRules", () => {
       expect(setters[3]).toHaveBeenCalledWith(type.startsWith("IP-CIDR"));
     },
   );
+
+  it("offers enabled country groups as targets and stores the country code", () => {
+    mocks.store = {
+      ...mocks.store,
+      nodes: [{ name: "日本节点" }],
+      countryGroups: { enabled: true, countries: ["jp"] },
+    };
+    const { html } = renderRules({ 1: "netflix.com", 2: "country:jp", 3: false });
+
+    expect(mocks.captures.batchDialogs[0].targetOptions).toContain("country:jp");
+    expect(mocks.captures.batchDialogs[0].targetLabels["country:jp"]).toBe("🇯🇵 日本自动");
+    expect(html).toContain("🇯🇵 日本自动");
+
+    mocks.captures.buttons
+      .find((props) => props.children === "添加规则")
+      .onClick();
+
+    expect(mocks.store.addCustomRule).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { kind: "country", country: "jp" } })
+    );
+
+    mocks.captures.batchDialogs[0].onImport([
+      { id: "batch-1", type: "DOMAIN-SUFFIX", value: "batch.example.com", target: "country:jp" },
+    ]);
+    expect(mocks.store.addCustomRules).toHaveBeenCalledWith([
+      expect.objectContaining({ id: "batch-1", target: { kind: "country", country: "jp" } }),
+    ]);
+  });
+
+  it("keeps the country binding when an existing country rule is edited and saved", () => {
+    mocks.store = {
+      ...mocks.store,
+      countryGroups: { enabled: true, countries: ["jp"] },
+      customRules: [
+        {
+          id: "country-rule",
+          type: "DOMAIN-SUFFIX",
+          value: "netflix.com",
+          target: { kind: "country", country: "jp" },
+        },
+      ],
+    };
+
+    renderRules({
+      5: "country-rule",
+      6: {
+        id: "country-rule",
+        type: "DOMAIN-SUFFIX",
+        value: " netflix.com ",
+        target: "country:jp",
+        noResolve: false,
+      },
+    });
+    mocks.captures.buttons
+      .find((props) => props.title === "保存规则")
+      ?.onClick();
+
+    expect(mocks.store.updateCustomRule).toHaveBeenCalledWith(
+      "country-rule",
+      expect.objectContaining({ target: { kind: "country", country: "jp" } })
+    );
+  });
 
   it("renders existing rules and saves, cancels, or deletes an editing draft", () => {
     mocks.store.customRules = [

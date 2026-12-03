@@ -15,6 +15,7 @@ import type { ProxyGroupModule } from "@subboost/core/generator/proxy-groups";
 import { DEFAULT_LOAD_BALANCE_STRATEGY, type LoadBalanceStrategy } from "@subboost/core/types/config";
 import type { CustomProxyGroup, RuleSetDraft } from "@subboost/ui/store/config-store";
 import { cn } from "@subboost/ui/lib/utils";
+import type { ProxyGroupRuleTarget as ProxyGroupRuleTargetCore } from "@subboost/core/types/config";
 import type {
   CustomRuleListItem,
   ProxyGroupRuleTarget,
@@ -175,8 +176,8 @@ export function ProxyGroupsModuleCard({
   onAddRulesToModule: (moduleId: string, rules: RuleSetDraft[]) => void;
   onAddRuleToCustomGroup: (groupId: string, rule: RuleSetDraft) => void;
   onRemoveExtraRule: (ruleId: string) => void;
-  onMoveRule: (ruleId: string, target: { kind: "module" | "custom"; id: string }) => void;
-  onMoveManualRule: (ruleId: string, targetName: string) => void;
+  onMoveRule: (ruleId: string, target: { kind: "module" | "custom" | "country"; id: string }) => void;
+  onMoveManualRule: (ruleId: string, target: ProxyGroupRuleTargetCore) => void;
   onRemoveManualRule: (index: number) => void;
   onRestoreRule: (ruleId: string) => void;
   onResetRuleTarget: (ruleId: string) => void;

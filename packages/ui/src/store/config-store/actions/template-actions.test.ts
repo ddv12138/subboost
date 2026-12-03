@@ -247,4 +247,38 @@ describe("createTemplateActions", () => {
       ruleProviderBaseUrl: "https://old.example/rules",
     });
   });
+
+  it("applies country settings and country rule targets from an imported template", () => {
+    const { actions, getState } = createHarness({
+      countryGroups: { enabled: false, countries: ["us"] },
+    });
+
+    actions.applyTemplateConfig({
+      schema: "subboost-template-config/v1",
+      template: "standard",
+      enabledProxyGroups: ["select", "ai"],
+      customProxyGroups: [],
+      customRuleSets: [],
+      builtinRuleEdits: {},
+      customRules: [
+        {
+          id: "rule-1",
+          type: "DOMAIN-SUFFIX",
+          value: "netflix.com",
+          target: { kind: "country", country: "jp" },
+        },
+      ],
+      dialerProxyGroups: [],
+      dnsYaml: "",
+      mixedPort: 7897,
+      allowLan: true,
+      testUrl: "https://www.gstatic.com/generate_204",
+      testInterval: 300,
+      ruleProviderBaseUrl: "https://example.com/geo",
+      countryGroups: { enabled: true, countries: ["jp"] },
+    } as SubBoostTemplateConfig);
+
+    expect(getState().countryGroups).toEqual({ enabled: true, countries: ["jp"] });
+    expect(getState().customRules[0]?.target).toEqual({ kind: "country", country: "jp" });
+  });
 });

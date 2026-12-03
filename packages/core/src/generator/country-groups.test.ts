@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateClashConfig } from "./index";
+import { buildGeneratedRuleEntries } from "./rules";
 import { generateProxyGroups } from "./proxy-groups";
 import type { CustomProxyGroup } from "@subboost/core/types/config";
 import type { ParsedNode } from "@subboost/core/types/node";
@@ -231,5 +232,107 @@ describe("country group generator", () => {
 
     expect((config.proxies ?? []).map((node) => node.name)).toEqual(["HK 01"]);
     expect((config["proxy-groups"] ?? []).some((group) => group.name === "🇺🇸 美国自动")).toBe(false);
+  });
+});
+
+describe("country group rule targets", () => {
+  function ruleConfig(extra: Record<string, unknown>) {
+    return {
+      dnsYaml: "",
+      countryGroups: { enabled: true, countries: ["jp" as const] },
+      ...extra,
+    } as Record<string, unknown>;
+  }
+
+  function customRule(target: unknown): Record<string, unknown> {
+    return { id: "rule-1", type: "DOMAIN-SUFFIX", value: "example.com", target };
+  }
+
+  it("resolves a country rule target to the current generated group name", () => {
+    const config = generateClashConfig({
+      nodes: [jpNode("JP 01")],
+      userConfig: ruleConfig({ customRules: [customRule({ kind: "country", country: "jp" })] }),
+    });
+
+    expect(config.rules).toContain("DOMAIN-SUFFIX,example.com,🇯🇵 日本自动");
+  });
+
+  it("resolves the country target to the generated name even when it carries a collision suffix", () => {
+    const config = generateClashConfig({
+      nodes: [jpNode("🇯🇵 日本自动")],
+      userConfig: ruleConfig({ customRules: [customRule({ kind: "country", country: "jp" })] }),
+    });
+
+    expect(config.rules).toContain("DOMAIN-SUFFIX,example.com,🇯🇵 日本自动 (2)");
+  });
+
+  it("resolves country targets for custom rule sets and built-in rule edits", () => {
+    const config = generateClashConfig({
+      nodes: [jpNode("JP 01")],
+      customRuleSets: [
+        {
+          id: "custom-set",
+          name: "自定义规则集",
+          behavior: "domain",
+          path: "geosite/custom-set.mrs",
+          target: { kind: "country", country: "jp" },
+        },
+      ],
+      builtinRuleEdits: { "module:ai:openai": { target: { kind: "country", country: "jp" } } },
+      userConfig: ruleConfig({ enabledGroups: ["select", "auto", "ai", "final"] }),
+    });
+
+    expect(config.rules).toContain("RULE-SET,custom-set,🇯🇵 日本自动");
+    expect(config.rules).toContain("RULE-SET,openai,🇯🇵 日本自动");
+  });
+
+  it("generates REJECT for a country that is not enabled", () => {
+    const config = generateClashConfig({
+      nodes: [jpNode("JP 01"), usNode("US 01")],
+      userConfig: ruleConfig({
+        countryGroups: { enabled: true, countries: ["us"] },
+        customRules: [customRule({ kind: "country", country: "jp" })],
+      }),
+    });
+
+    expect(config.rules).toContain("DOMAIN-SUFFIX,example.com,REJECT");
+    expect(config.rules).not.toContain("DOMAIN-SUFFIX,example.com,🇯🇵 日本自动");
+  });
+
+  it("generates REJECT when the whole feature is switched off and keeps the saved target", () => {
+    const customRules = [customRule({ kind: "country", country: "jp" })];
+    const userConfig = ruleConfig({
+      countryGroups: { enabled: false, countries: ["jp"] },
+      customRules,
+    });
+    const disabled = generateClashConfig({
+      nodes: [jpNode("JP 01")],
+      userConfig: userConfig as never,
+    });
+
+    expect(disabled.rules).toContain("DOMAIN-SUFFIX,example.com,REJECT");
+    expect(customRules[0].target).toEqual({ kind: "country", country: "jp" });
+
+    const reEnabled = generateClashConfig({
+      nodes: [jpNode("JP 01")],
+      userConfig: { ...userConfig, countryGroups: { enabled: true, countries: ["jp"] } } as never,
+    });
+    expect(reEnabled.rules).toContain("DOMAIN-SUFFIX,example.com,🇯🇵 日本自动");
+  });
+
+  it("flags rules whose country group is missing so the editor can warn", () => {
+    const entries = buildGeneratedRuleEntries({
+      enabledModules: ["select", "auto", "final"],
+      customRules: [
+        { id: "rule-1", type: "DOMAIN-SUFFIX", value: "example.com", target: { kind: "country", country: "jp" } },
+        { id: "rule-2", type: "DOMAIN-SUFFIX", value: "ok.example.com", target: { kind: "country", country: "us" } },
+      ],
+      countryGroupNames: { us: "🇺🇸 美国自动" },
+    });
+
+    const missing = entries.find((entry) => entry.summary === "example.com");
+    expect(missing).toMatchObject({ target: "REJECT" });
+    expect(missing?.targetWarning).toContain("日本");
+    expect(entries.find((entry) => entry.summary === "ok.example.com")?.targetWarning).toBeUndefined();
   });
 });

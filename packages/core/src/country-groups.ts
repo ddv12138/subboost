@@ -6,6 +6,7 @@
  */
 
 import { REGION_PRESETS } from "./proxy-group-advanced";
+import { isCountryGroupCountry } from "./country-group-codes";
 import { isSubscriptionInfoNodeName } from "./subscription/info-node-name";
 import type {
   CountryGroupCountry,
@@ -26,11 +27,7 @@ export const COUNTRY_GROUP_PRESETS: readonly CountryGroupPreset[] = REGION_PRESE
   .filter((preset) => preset.id !== "other")
   .map((preset) => ({ id: preset.id as CountryGroupCountry, label: preset.label, emoji: preset.emoji }));
 
-const COUNTRY_GROUP_IDS = new Set<string>(COUNTRY_GROUP_PRESETS.map((preset) => preset.id));
-
-export function isCountryGroupCountry(value: unknown): value is CountryGroupCountry {
-  return typeof value === "string" && COUNTRY_GROUP_IDS.has(value.trim().toLowerCase());
-}
+export { COUNTRY_GROUP_COUNTRY_CODES, isCountryGroupCountry, normalizeCountryGroupCountry } from "./country-group-codes";
 
 export function getCountryGroupPreset(country: CountryGroupCountry): CountryGroupPreset {
   return COUNTRY_GROUP_PRESETS.find((preset) => preset.id === country) ?? COUNTRY_GROUP_PRESETS[0];
@@ -88,6 +85,28 @@ export function resolveCountryGroupNames(
     names.set(country, candidate);
   }
   return names;
+}
+
+/**
+ * 国家组名称记录：`enabled` 为假时返回空对象，代表当前不生成任何国家组。
+ *
+ * 生成器与编辑器共用同一份规则，保证规则目标解析与代理组命名一致。
+ */
+export function resolveCountryGroupNameRecord(options: {
+  countryGroups?: CountryGroupsConfig | null;
+  reservedNames?: Iterable<string>;
+}): Record<string, string> {
+  const config = normalizeCountryGroupsConfig(options.countryGroups);
+  if (!config.enabled) return {};
+  return Object.fromEntries(resolveCountryGroupNames(config.countries, options.reservedNames));
+}
+
+/**
+ * 规则目标指向的国家组不可用时的说明文案。
+ */
+export function describeMissingCountryRuleTarget(country: CountryGroupCountry): string {
+  const preset = getCountryGroupPreset(country);
+  return `国家组「${preset.label}」未启用或已不存在，生成时会拒绝流量（REJECT）`;
 }
 
 /**

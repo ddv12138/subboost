@@ -79,6 +79,10 @@ vi.mock("./proxy-group-name-editor", () => ({
 
 vi.mock("./proxy-group-rule-targets", () => ({
   buildManualRuleTargets: vi.fn(() => [{ name: "Auto" }]),
+  buildCountryGroupRuleTargets: vi.fn(() => []),
+  buildCountryGroupNameMap: vi.fn(() => ({})),
+  toStoredRuleTarget: (target: { name?: string }) => target.name,
+  getRuleTargetContainerId: (target: { id?: string }) => target.id,
   listCustomRulesForTarget: (rules: any[], target: string) =>
     rules.filter((rule) => rule.target === target).map((rule, index) => ({ rule, index })),
 }));

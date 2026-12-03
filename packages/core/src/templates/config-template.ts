@@ -2,6 +2,7 @@ import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
 import { normalizePersistedRuleOrder } from "@subboost/core/generator/rules";
 import { ensureCustomRuleId, isCustomRuleType } from "@subboost/core/rules/custom-rule-utils";
 import { resolveProxyGroupAdvancedModeEnabled } from "@subboost/core/proxy-group-advanced-mode";
+import { normalizeCountryGroupCountry } from "@subboost/core/country-group-codes";
 import { normalizeProxyGroupAdvancedConfig } from "@subboost/core/proxy-group-advanced";
 import {
   isValidRuleSetPathOrUrl,
@@ -12,10 +13,12 @@ import {
   DEFAULT_LOAD_BALANCE_STRATEGY,
   isProxyGroupGroupType,
   isLoadBalanceStrategy,
+  type CountryGroupsConfig,
   type CustomProxyGroup,
   type CustomRule,
   type LoadBalanceStrategy,
   type ProxyGroupGroupType,
+  type ProxyGroupRuleTarget,
   type TemplateType,
 } from "@subboost/core/types/config";
 import type { DialerProxyGroup, SubBoostTemplateConfig } from "@subboost/core/types/template-config";
@@ -81,6 +84,8 @@ export function validateSubBoostTemplateConfig(value: unknown): ValidationResult
   if (!proxyGroupNameOverrides.ok) return proxyGroupNameOverrides;
   const ruleOrder = parseOptionalStringArray(value.ruleOrder, "ruleOrder");
   if (!ruleOrder.ok) return ruleOrder;
+  const countryGroups = parseCountryGroups(value.countryGroups);
+  if (!countryGroups.ok) return countryGroups;
 
   const dnsYaml = parseRequiredString(value.dnsYaml, "dnsYaml", { allowEmpty: true });
   if (!dnsYaml.ok) return dnsYaml;
@@ -131,6 +136,7 @@ export function validateSubBoostTemplateConfig(value: unknown): ValidationResult
       builtinRuleEdits: ruleModel.builtinRuleEdits,
       customRules: customRules.value,
       ruleOrder: normalizedRuleOrder,
+      ...(countryGroups.value ? { countryGroups: countryGroups.value } : {}),
       ...(cnIpNoResolve.value !== undefined ? { cnIpNoResolve: cnIpNoResolve.value } : {}),
       ...(experimentalCnUseCnRuleSet.value !== undefined
         ? { experimentalCnUseCnRuleSet: experimentalCnUseCnRuleSet.value }
@@ -236,6 +242,57 @@ function parseOptionalStringArray(
   return { ok: true, value: parsed.value };
 }
 
+function parseCountryGroups(
+  value: unknown
+): { ok: true; value?: CountryGroupsConfig } | { ok: false; error: string } {
+  if (value === undefined) return { ok: true, value: undefined };
+  if (!isRecord(value)) return invalid("countryGroups 必须是对象");
+  if (value.enabled !== undefined && typeof value.enabled !== "boolean") {
+    return invalid("countryGroups.enabled 必须是布尔值");
+  }
+  const rawCountries = value.countries;
+  if (rawCountries !== undefined && !Array.isArray(rawCountries)) {
+    return invalid("countryGroups.countries 必须是数组");
+  }
+  const countries: CountryGroupsConfig["countries"] = [];
+  for (const raw of rawCountries ?? []) {
+    if (typeof raw !== "string") return invalid("countryGroups.countries 只能包含国家代码");
+    const country = normalizeCountryGroupCountry(raw);
+    if (!country) return invalid(`countryGroups.countries 包含不支持的国家代码: ${raw.trim()}`);
+    if (!countries.includes(country)) countries.push(country);
+  }
+  return { ok: true, value: { enabled: value.enabled === true, countries } };
+}
+
+/**
+ * 解析规则目标：字符串保持原样，国家组目标按国家代码保存，未知代码直接拒绝。
+ */
+function parseRuleTarget(
+  value: unknown,
+  field: string
+): { ok: true; value: ProxyGroupRuleTarget } | { ok: false; error: string } {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return invalid(`${field} 不能为空`);
+    return { ok: true, value: trimmed };
+  }
+  if (!isRecord(value)) return invalid(`${field} 必须是字符串`);
+  if (value.kind === "country") {
+    const country = normalizeCountryGroupCountry(value.country);
+    if (!country) {
+      const raw = typeof value.country === "string" ? value.country.trim() : "";
+      return invalid(`${field} 包含不支持的国家代码${raw ? `: ${raw}` : ""}`);
+    }
+    return { ok: true, value: { kind: "country", country } };
+  }
+  if (value.kind === "module" || value.kind === "custom") {
+    const id = typeof value.id === "string" ? value.id.trim() : "";
+    if (!id) return invalid(`${field}.id 不能为空`);
+    return { ok: true, value: { kind: value.kind, id } };
+  }
+  return invalid(`${field} 必须是字符串`);
+}
+
 function parseStringArray(value: unknown, field: string): { ok: true; value: string[] } | { ok: false; error: string } {
   if (!Array.isArray(value)) return invalid(`${field} 必须是数组`);
   const out: string[] = [];
@@ -289,7 +346,7 @@ function parseCustomRules(value: unknown): { ok: true; value: CustomRule[] } | {
     if (typeof item.type !== "string" || !isCustomRuleType(item.type)) return invalid("customRules 包含无效类型");
     const ruleValue = parseRequiredString(item.value, "customRules.value");
     if (!ruleValue.ok) return ruleValue;
-    const target = parseRequiredString(item.target, "customRules.target");
+    const target = parseRuleTarget(item.target, "customRules.target");
     if (!target.ok) return target;
     const noResolve = parseOptionalBoolean(item.noResolve, "customRules.noResolve");
     if (!noResolve.ok) return noResolve;
@@ -378,7 +435,7 @@ function parseCustomRuleSets(value: unknown): { ok: true; value: true } | { ok: 
     if (!path.ok) return path;
     const normalizedPath = normalizeRuleSetPathInput(path.value);
     if (!isValidRuleSetPathOrUrl(normalizedPath)) return invalid("customRuleSets.path 无效");
-    const target = parseRequiredString(item.target, "customRuleSets.target");
+    const target = parseRuleTarget(item.target, "customRuleSets.target");
     if (!target.ok) return target;
     const noResolve = parseOptionalBoolean(item.noResolve, "customRuleSets.noResolve");
     if (!noResolve.ok) return noResolve;
@@ -393,8 +450,9 @@ function parseBuiltinRuleEdits(value: unknown): { ok: true; value: true } | { ok
     const key = rawKey.trim();
     if (!BUILTIN_RULE_KEYS.has(key)) return invalid("builtinRuleEdits 包含未知内置规则");
     if (!isRecord(rawEdit)) return invalid("builtinRuleEdits 的值必须是对象");
-    if ("target" in rawEdit && typeof rawEdit.target !== "string") {
-      return invalid("builtinRuleEdits.target 必须是字符串");
+    if ("target" in rawEdit) {
+      const target = parseRuleTarget(rawEdit.target, "builtinRuleEdits.target");
+      if (!target.ok) return target;
     }
     if ("enabled" in rawEdit && rawEdit.enabled !== false) {
       return invalid("builtinRuleEdits.enabled 只能是 false");
