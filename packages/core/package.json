@@ -8,6 +8,8 @@
     ".": "./src/index.ts",
     "./api/*": "./src/api/*.ts",
     "./config/*": "./src/config/*.ts",
+    "./egress": "./src/egress/index.ts",
+    "./egress/*": "./src/egress/*.ts",
     "./generator": "./src/generator/index.ts",
     "./generator/*": "./src/generator/*.ts",
     "./generator/yaml-semantics": "./src/generator/yaml-semantics.ts",

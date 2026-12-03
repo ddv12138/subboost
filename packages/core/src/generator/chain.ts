@@ -54,6 +54,46 @@ export function generateDialerProxyGroups(
 }
 
 /**
+ * 清理失效的中转组引用。
+ *
+ * 中转代理组依赖节点名称；订阅更新/重命名后可能出现“引用了不存在的节点”。
+ * 生成阶段与探测阶段都必须调用同一份清理，保证探测链路和最终订阅一致。
+ */
+export function sanitizeDialerProxyGroups(
+  groups: DialerProxyGroup[],
+  availableNodeNames: Set<string>,
+  availableGroupNames: Set<string>
+): DialerProxyGroup[] {
+  const builtinRelays = new Set<string>(["DIRECT"]);
+  const normalizeList = (list: string[]) => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of list) {
+      const name = typeof raw === "string" ? raw.trim() : "";
+      if (!name) continue;
+      if (seen.has(name)) continue;
+      seen.add(name);
+      out.push(name);
+    }
+    return out;
+  };
+
+  return groups.map((g) => {
+    const relayNodes = normalizeList(g.relayNodes).filter(
+      (n) => builtinRelays.has(n) || availableNodeNames.has(n) || availableGroupNames.has(n)
+    );
+    const targetNodes = normalizeList(g.targetNodes).filter((n) => availableNodeNames.has(n));
+
+    // 若中转节点为空，则该组无法工作：同时清空目标节点，避免 dialer-proxy 指向一个不存在的组。
+    if (relayNodes.length === 0) {
+      return { ...g, relayNodes: [], targetNodes: [] };
+    }
+
+    return { ...g, relayNodes, targetNodes };
+  });
+}
+
+/**
  * 给目标节点添加 dialer-proxy 属性
  * 返回修改后的节点列表
  */
