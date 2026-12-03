@@ -44,6 +44,7 @@ beforeEach(() => {
         checkedAt: 1000,
         attemptedAt: 1000,
         error: null,
+        identityKey: "identity-of-tokyo",
       },
     ],
   });
@@ -108,6 +109,7 @@ describe("POST /api/egress-probe", () => {
           checkedAt: 1000,
           attemptedAt: 1000,
           error: null,
+          identityKey: "identity-of-tokyo",
         },
       ],
     });
@@ -137,5 +139,21 @@ describe("POST /api/egress-probe", () => {
         config: expect.objectContaining({ timeoutMs: 1500, concurrency: 2 }),
       })
     );
+  });
+
+  it("把完整节点列表作为 chainNodes 交给探测入口，保证中转链路可用", async () => {
+    const response = await POST(request({ nodes: [tokyo], chainNodes: [tokyo, hongkong] }));
+
+    expect(response.status).toBe(200);
+    expect(probeNodeEgress).toHaveBeenCalledWith(
+      expect.objectContaining({ nodes: [tokyo], chainNodes: [tokyo, hongkong] })
+    );
+  });
+
+  it("chainNodes 不是数组时返回 400", async () => {
+    const response = await POST(request({ nodes: [tokyo], chainNodes: "all" }));
+
+    expect(response.status).toBe(400);
+    expect(probeNodeEgress).not.toHaveBeenCalled();
   });
 });

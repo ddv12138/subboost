@@ -203,6 +203,53 @@ describe("detectSubscriptionEgress", () => {
     ]);
   });
 
+  it("skips proxy-providers nodes the server has no definitions for", async () => {
+    const providerNode = { ...node("provider"), _sourceIds: ["provider"] } as ParsedNode;
+    const activeNode = { ...node("active"), _sourceIds: ["airport"] } as ParsedNode;
+    vi.mocked(prisma.subscription.findUnique).mockResolvedValue(
+      row({
+        nodes: [activeNode, providerNode],
+        config: enabledConfig({
+          sources: [
+            { id: "airport", type: "url", content: "https://airport.example/sub" },
+            { id: "provider", type: "url", content: "https://provider.example/sub", useProxyProviders: true },
+          ],
+        }),
+      }) as never
+    );
+    const { probe, calls } = successProbe();
+
+    await detectSubscriptionEgress("sub-1", { probe, now: () => NOW });
+
+    expect(calls[0].nodes.map((item) => item.name)).toEqual(["active"]);
+  });
+
+  it("passes the full node snapshot and deployment observation settings to the probe", async () => {
+    const target = { ...node("target"), "dialer-proxy": "香港中转" } as ParsedNode;
+    const relay = node("relay");
+    vi.mocked(prisma.subscription.findUnique).mockResolvedValue(
+      row({
+        nodes: [target, relay],
+        config: enabledConfig({
+          dialerProxyGroups: [
+            { id: "relay-1", name: "香港中转", type: "select", relayNodes: ["relay"], targetNodes: ["target"] },
+          ],
+        }),
+      }) as never
+    );
+    const { probe, calls } = successProbe();
+
+    await detectSubscriptionEgress("sub-1", {
+      probe,
+      now: () => NOW,
+      observation: { ttlMs: 48 * HOUR, timeoutMs: 1234, concurrency: 1, maxNodes: 10 },
+    });
+
+    expect(calls[0].nodes.map((item) => item.name)).toEqual(["target", "relay"]);
+    expect(calls[0].chainNodes?.map((item) => item.name)).toEqual(["target", "relay"]);
+    expect(calls[0].observation).toEqual({ ttlMs: 48 * HOUR, timeoutMs: 1234, concurrency: 1, maxNodes: 10 });
+  });
+
   it("reuses an unexpired observation without probing or writing", async () => {
     vi.mocked(prisma.subscription.findUnique).mockResolvedValue(
       row({ nodes: [observed(node("stable"), NOW - HOUR)], config: enabledConfig() }) as never
@@ -397,6 +444,6 @@ describe("runLocalEgressSweep", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0].nodes.map((item) => item.name)).toEqual(["expired"]);
-    expect(summary).toMatchObject({ scanned: 3, detected: 1 });
+    expect(summary).toMatchObject({ scanned: 3, updatedSubscriptionCount: 1 });
   });
 });
