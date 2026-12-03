@@ -233,9 +233,15 @@ export interface CountryGroupsConfig {
   countries: CountryGroupCountry[];
 }
 
+/**
+ * 规则目标引用：内置组、自定义组，以及按国家代码保存的国家组。
+ *
+ * 国家组只在生成时解析为当时的组名，显示名变化或加序号都不会影响已有规则。
+ */
 export type ProxyGroupTargetRef =
   | { kind: "module"; id: string }
-  | { kind: "custom"; id: string };
+  | { kind: "custom"; id: string }
+  | { kind: "country"; country: CountryGroupCountry };
 
 export type ProxyGroupRuleTarget = ProxyGroupTargetRef | string;
 

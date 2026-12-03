@@ -171,17 +171,42 @@ describe("country group settings", () => {
 
     countryButton("us")?.onClick();
 
-    expect(mocks.store.setCountryGroupCountry).toHaveBeenCalledWith("us", true);
+    expect(mocks.store.setCountryGroupCountry).toHaveBeenCalledWith("us", true, undefined);
     expect(mocks.probe.recheckAll).toHaveBeenCalledTimes(1);
   });
 
-  it("removes a country without starting a new detection", () => {
+  it("removes a country through the reference guard without starting a new detection", () => {
     render();
 
     countryButton("jp")?.onClick();
 
-    expect(mocks.store.setCountryGroupCountry).toHaveBeenCalledWith("jp", false);
+    expect(mocks.store.setCountryGroupCountry).toHaveBeenCalledWith(
+      "jp",
+      false,
+      expect.objectContaining({ removalGuard: expect.any(Function) })
+    );
     expect(mocks.probe.recheckAll).not.toHaveBeenCalled();
+  });
+
+  it("blocks removing a country still referenced by rules and names the referencing rules", () => {
+    mocks.store = makeStore({
+      customRules: [
+        {
+          id: "rule-1",
+          type: "DOMAIN-SUFFIX",
+          value: "netflix.com",
+          target: { kind: "country", country: "jp" },
+        },
+      ],
+    });
+    render();
+
+    countryButton("jp")?.onClick();
+
+    const options = mocks.store.setCountryGroupCountry.mock.calls[0][2];
+    expect(options?.removalGuard("jp")).toMatchObject({ allowed: false });
+    expect(options?.removalGuard("jp").reason).toContain("自定义规则「netflix.com」");
+    expect(options?.removalGuard("us")).toEqual({ allowed: true });
   });
 
   it("does not start detection while the feature is switched off", () => {
@@ -190,7 +215,7 @@ describe("country group settings", () => {
 
     countryButton("us")?.onClick();
 
-    expect(mocks.store.setCountryGroupCountry).toHaveBeenCalledWith("us", true);
+    expect(mocks.store.setCountryGroupCountry).toHaveBeenCalledWith("us", true, undefined);
     expect(mocks.probe.recheckAll).not.toHaveBeenCalled();
   });
 

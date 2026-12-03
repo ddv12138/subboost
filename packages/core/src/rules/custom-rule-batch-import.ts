@@ -95,7 +95,7 @@ function normalizeNoResolve(value: string): boolean | null {
 
 function getTargetKey(target: CustomRule["target"]): string {
   if (typeof target === "string") return target.trim();
-  return `${target.kind}:${target.id.trim()}`;
+  return target.kind === "country" ? `country:${target.country}` : `${target.kind}:${target.id.trim()}`;
 }
 
 function getRuleKey(rule: Pick<CustomRule, "type" | "value" | "target" | "noResolve">): string {

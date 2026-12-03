@@ -93,6 +93,10 @@ vi.mock("@subboost/ui/store/config-store", () => {
 vi.mock("@subboost/ui/product/interactions", () => ({ useProductInteractionAdapter: () => mocks.interactions }));
 vi.mock("./proxy-group-rule-targets", () => ({
   buildManualRuleTargets: vi.fn(() => [{ name: "Auto" }]),
+  buildCountryGroupRuleTargets: vi.fn(() => []),
+  buildCountryGroupNameMap: vi.fn(() => ({})),
+  toStoredRuleTarget: (target: { name?: string }) => target.name,
+  getRuleTargetContainerId: (target: { id?: string }) => target.id,
   listCustomRulesForTarget: (_rules: any[], target: string) =>
     target === "🧩 Custom" ? [{ rule: { id: "manual-1" }, index: 0 }] : [],
 }));

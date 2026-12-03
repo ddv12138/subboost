@@ -41,7 +41,7 @@ function toSlug(value: string): string {
 
 function customRuleTargetToString(target: CustomRule["target"]): string {
   if (typeof target === "string") return target;
-  return `${target.kind}:${target.id}`;
+  return target.kind === "country" ? `country:${target.country}` : `${target.kind}:${target.id}`;
 }
 
 function buildDeterministicCustomRuleId(rule: Pick<CustomRule, "type" | "value" | "target">, index: number): string {

@@ -24,6 +24,7 @@ import {
   readNodeEgressCountry,
   resolveCountryGroupNames,
 } from "@subboost/core/country-groups";
+import type { CountryGroupCountry as CountryGroupCountryCode } from "@subboost/core/types/config";
 
 import { PROXY_GROUP_MODULES, type ProxyGroupModule, type ProxyGroupRule } from "./proxy-group-modules";
 import {
@@ -74,6 +75,8 @@ export interface GenerateOptions {
   experimentalCnUseCnRuleSet?: boolean;
   proxyGroupNameOverrides?: Record<string, string>;
   ruleOrder?: string[];
+  // 「国家代码 → 组名」映射；由调用方传入时与规则目标解析共用同一份结果
+  countryGroupNames?: Record<string, string>;
 }
 
 export { isSubscriptionInfoNodeName };
@@ -104,6 +107,38 @@ function customTargetIsDisabled(
     return Boolean(name) && disabled.some((group) => group.name.trim() === name);
   }
   return false;
+}
+
+function buildCountryGroupReservedNames(options: {
+  nodeNames: readonly string[];
+  moduleNames?: Record<string, string>;
+  customProxyGroups?: CustomProxyGroup[];
+}): string[] {
+  return [
+    ...options.nodeNames,
+    ...Object.values(options.moduleNames ?? {}),
+    ...(options.customProxyGroups ?? [])
+      .map((group) => (typeof group.name === "string" ? group.name.trim() : ""))
+      .filter(Boolean),
+  ];
+}
+
+/**
+ * 计算「国家代码 → 生成组名」映射。
+ *
+ * 代理组生成与规则目标解析必须用同一份结果：组名带冲突序号时，规则仍能指向正确的国家组。
+ */
+export function resolveCountryGroupNameRecordForGeneration(options: {
+  nodeNames: readonly string[];
+  moduleNames?: Record<string, string>;
+  customProxyGroups?: CustomProxyGroup[];
+  countryGroups?: CountryGroupsConfig;
+}): Record<string, string> {
+  const settings = normalizeCountryGroupsConfig(options.countryGroups);
+  if (!settings.enabled) return {};
+  return Object.fromEntries(
+    resolveCountryGroupNames(settings.countries, buildCountryGroupReservedNames(options))
+  );
 }
 
 /**
@@ -150,6 +185,7 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
     proxyGroupAdvanced = {},
     proxyGroupNameOverrides,
     countryGroups,
+    countryGroupNames: providedCountryGroupNames,
   } = options;
   const activeCustomProxyGroups = getEnabledCustomProxyGroups(customProxyGroups);
   const providerUse = proxyProviderNames.length > 0 ? { use: proxyProviderNames } : {};
@@ -182,13 +218,15 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
   // 国家组：成员按国家代码绑定，显示名只在命名冲突时才变化
   const countryGroupSettings = normalizeCountryGroupsConfig(countryGroups);
   const selectedCountries = countryGroupSettings.enabled ? countryGroupSettings.countries : [];
-  const countryGroupNames = resolveCountryGroupNames(selectedCountries, [
-    ...nodeNames,
-    ...Object.values(moduleNames),
-    ...activeCustomProxyGroups
-      .map((group) => (typeof group.name === "string" ? group.name.trim() : ""))
-      .filter(Boolean),
-  ]);
+  const countryGroupNames = new Map<CountryGroupCountryCode, string>(
+    providedCountryGroupNames
+      ? (Object.entries(providedCountryGroupNames) as Array<[CountryGroupCountryCode, string]>)
+      : resolveCountryGroupNames(selectedCountries, buildCountryGroupReservedNames({
+          nodeNames,
+          moduleNames,
+          customProxyGroups: activeCustomProxyGroups,
+        }))
+  );
   const countryGroupNameRecord: Record<string, string> = Object.fromEntries(countryGroupNames);
   const countryGroupNameList = [...countryGroupNames.values()];
   const countryGroupMembers = new Map<CountryGroupCountry, string[]>();

@@ -242,6 +242,48 @@ describe("RulesManagementSection", () => {
     ]);
   });
 
+  it("flags rules whose country group target is missing and resolves enabled ones", () => {
+    mocks.entries = [
+      {
+        key: "custom-rule:country",
+        editable: true,
+        summary: "netflix.com",
+        sourceLabel: "自定义规则",
+        target: "REJECT",
+        targetWarning: "国家组「日本」未启用或已不存在，生成时会拒绝流量（REJECT）",
+        noResolve: false,
+        text: "DOMAIN-SUFFIX,netflix.com,REJECT",
+      },
+      {
+        key: "special:match",
+        editable: false,
+        summary: "兜底规则",
+        sourceLabel: "系统规则",
+        target: "MATCH",
+        noResolve: false,
+        text: "MATCH,DIRECT",
+      },
+    ];
+
+    const tree = renderSection({
+      nodes: [{ name: "日本节点" }],
+      countryGroups: { enabled: true, countries: ["us"] },
+      customRules: [
+        { id: "country", type: "DOMAIN-SUFFIX", value: "netflix.com", target: { kind: "country", country: "jp" } },
+      ],
+    });
+
+    expect(collectText(tree)).toContain("会被拒绝");
+    const warningBadge = collectElements(
+      tree,
+      (element) => (element.props as any).title?.includes("国家组「日本」")
+    )[0];
+    expect(warningBadge).toBeTruthy();
+    expect(mocks.buildGeneratedRuleEntries).toHaveBeenCalledWith(
+      expect.objectContaining({ countryGroupNames: { us: "🇺🇸 美国自动" } })
+    );
+  });
+
   it("uses fixed source tags for manual rules and searched rule sets", () => {
     mocks.entries = [
       {

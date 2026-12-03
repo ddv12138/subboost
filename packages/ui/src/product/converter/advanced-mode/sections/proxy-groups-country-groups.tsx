@@ -17,6 +17,7 @@ import { formatDateTimeInBeijing } from "@subboost/core/time/beijing";
 import type { CountryGroupsConfig } from "@subboost/core/types/config";
 import { useConfigStore } from "@subboost/ui/store/config-store";
 import {
+  createCountryGroupRemovalGuard,
   getLatestCountryEgressCheckedAt,
   listCountryGroupRows,
   type CountryGroupCountryRow,
@@ -39,6 +40,9 @@ export function ProxyGroupsCountryGroups() {
     nodes = [],
     sources = [],
     dialerProxyGroups = [],
+    customRules = [],
+    customRuleSets = [],
+    builtinRuleEdits = {},
     countryGroups,
     setCountryGroupsEnabled,
     setCountryGroupCountry,
@@ -63,6 +67,12 @@ export function ProxyGroupsCountryGroups() {
   );
   const providerNote = React.useMemo(() => hasProxyProviderSources(sources), [sources]);
 
+  // 取消仍被规则引用的国家会被阻止，提示里带上引用位置
+  const removalGuard = React.useMemo(
+    () => createCountryGroupRemovalGuard({ customRules, customRuleSets, builtinRuleEdits }),
+    [builtinRuleEdits, customRuleSets, customRules]
+  );
+
   const startDetection = React.useCallback(() => {
     if (probe.probeableCount === 0) return;
     void probe.recheckAll();
@@ -75,7 +85,11 @@ export function ProxyGroupsCountryGroups() {
 
   const handleToggleCountry = (row: CountryGroupCountryRow) => {
     const nextSelected = !row.selected;
-    const outcome = setCountryGroupCountry(row.country, nextSelected);
+    const outcome = setCountryGroupCountry(
+      row.country,
+      nextSelected,
+      nextSelected ? undefined : { removalGuard }
+    );
     if (!outcome.ok) {
       toast({ title: "无法取消该国家组", description: outcome.reason, variant: "warning" });
       return;

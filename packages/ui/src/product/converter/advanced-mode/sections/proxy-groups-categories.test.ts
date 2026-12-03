@@ -112,6 +112,10 @@ vi.mock("@subboost/core/proxy-group-name", () => ({
 vi.mock("@subboost/ui/store/config-store", () => ({ useConfigStore: () => mocks.store }));
 vi.mock("./proxy-group-rule-targets", () => ({
   buildManualRuleTargets: vi.fn(() => [{ name: "Auto" }]),
+  buildCountryGroupRuleTargets: vi.fn(() => []),
+  buildCountryGroupNameMap: vi.fn(() => ({})),
+  toStoredRuleTarget: (target: { name?: string }) => target.name,
+  getRuleTargetContainerId: (target: { id?: string }) => target.id,
   listCustomRulesForTarget: (_rules: any[], target: string) =>
     target === "Auto Override" ? [{ rule: { id: "manual-1" }, index: 0 }] : [],
 }));

@@ -117,6 +117,7 @@ export function buildDefaultSubBoostTemplateConfig(type: TemplateType): SubBoost
     testInterval: DEFAULT_SUBBOOST_CONFIG.testInterval,
     ruleProviderBaseUrl: DEFAULT_SUBBOOST_CONFIG.ruleProviderBaseUrl,
     speedTest: { ...DEFAULT_SPEED_TEST_CONFIG },
+    countryGroups: { ...DEFAULT_COUNTRY_GROUPS_CONFIG, countries: [...DEFAULT_COUNTRY_GROUPS_CONFIG.countries] },
   };
 }
 
