@@ -47,6 +47,24 @@ function renderDetail(model: React.ComponentProps<typeof NodeEgressDetail>["mode
   return renderToStaticMarkup(React.createElement(NodeEgressDetail, { model }));
 }
 
+function classTokens(className: unknown): string[] {
+  return typeof className === "string" ? className.split(/\s+/).filter(Boolean) : [];
+}
+
+function collectClassified(node: React.ReactNode): Array<React.ReactElement<Record<string, any>>> {
+  const out: Array<React.ReactElement<Record<string, any>>> = [];
+  const walk = (current: React.ReactNode) => {
+    React.Children.forEach(current, (child) => {
+      if (!React.isValidElement(child)) return;
+      const element = child as React.ReactElement<Record<string, any>>;
+      out.push(element);
+      walk((element.props as { children?: React.ReactNode }).children);
+    });
+  };
+  walk(node);
+  return out;
+}
+
 describe("node egress status rendering", () => {
   it("says a node has not been checked instead of leaving the field blank", () => {
     const model = { view: describeEgressStatus({ now }), onRecheck: vi.fn() };
@@ -184,6 +202,61 @@ describe("node egress status rendering", () => {
       ?.props.onClick();
 
     expect(onRecheck).toHaveBeenCalledTimes(1);
+  });
+
+  it("wraps a long failure reason inside a width-bounded row and keeps the recheck button in it", () => {
+    const error =
+      "ipv4: ipv4 探测超时（8000ms）；ipv6: Mihomo 探测入站未就绪：入站端口 36557 未在 10000ms 内就绪";
+    const model = {
+      view: view({ status: "failed", attemptedAt: now, error }),
+      onRecheck: vi.fn(),
+    };
+    const elements = collectClassified([NodeEgressDetail({ model })]);
+
+    const row = elements.find((element) => classTokens(element.props.className).includes("basis-full"));
+    expect(row).toBeDefined();
+    const rowClasses = classTokens(row!.props.className);
+    // 行自身必须可收缩，否则长错误文本的固有宽度会把整行撑出卡片。
+    expect(rowClasses).toEqual(expect.arrayContaining(["min-w-0", "max-w-full", "w-full"]));
+
+    const textColumn = elements.find((element) => classTokens(element.props.className).includes("flex-1"));
+    expect(textColumn).toBeDefined();
+    expect(classTokens(textColumn!.props.className)).toEqual(expect.arrayContaining(["min-w-0"]));
+
+    const segment = elements.find(
+      (element) => typeof element.props.children === "string" && element.props.children.includes(error)
+    );
+    expect(segment).toBeDefined();
+    // 不再用 truncate/nowrap：错误文本换行展示，而不是被截断成省略号。
+    const segmentClasses = classTokens(segment!.props.className);
+    expect(segmentClasses).not.toContain("truncate");
+    expect(segmentClasses).not.toContain("whitespace-nowrap");
+
+    const recheck = collectButtons(NodeEgressDetail({ model })).find(
+      (button) => button.props.title === "重新检测出口"
+    );
+    expect(recheck).toBeDefined();
+    expect(classTokens(recheck!.props.className)).toContain("shrink-0");
+  });
+
+  it("uses light-theme status colors instead of dark-theme pastels", () => {
+    const renderChip = (egress: Parameters<typeof view>[0]) =>
+      renderToStaticMarkup(React.createElement(NodeEgressChip, { model: { view: view(egress) } }));
+
+    const failed = renderChip({ status: "failed", attemptedAt: now, error: "ipv4: 探测超时（8000ms）" });
+    expect(failed).toContain("bg-red-50");
+    expect(failed).toContain("text-red-700");
+
+    const noResult = renderChip({ status: "unknown", attemptedAt: now, error: "ipv6: 连接被拒绝" });
+    expect(noResult).toContain("text-amber-800");
+
+    const ok = renderChip({ status: "ok", ip: "203.0.113.7", country: "jp", family: "ipv4", checkedAt, attemptedAt: checkedAt });
+    expect(ok).toContain("text-emerald-700");
+
+    // 深色主题的 300 级文字色在白底上对比度不足（约 1.5:1）。
+    for (const html of [failed, noResult, ok]) {
+      expect(html).not.toMatch(/text-(red|amber|emerald|indigo|neutral)-300/);
+    }
   });
 });
 

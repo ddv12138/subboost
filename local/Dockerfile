@@ -1,19 +1,19 @@
 # Pinned Mihomo core used by the country egress probe. The official release
 # archives are statically linked (no PT_INTERP, no dynamic section), so the
 # binary runs unchanged on Alpine for both linux/amd64 and linux/arm64.
-# Release asset names follow `mihomo-linux-<arch>-<version>.gz`; verify them on
-# the upstream release page before bumping MIHOMO_VERSION.
+# Use the compatible amd64 build: the generic amd64 asset requires x86-64-v3,
+# which some hosts running linux/amd64 do not support.
 FROM alpine:3.21 AS mihomo
 ARG MIHOMO_VERSION=v1.19.34
 ARG TARGETARCH
 RUN apk add --no-cache ca-certificates curl gzip \
  && case "${TARGETARCH:-$(uname -m)}" in \
-      amd64|x86_64) mihomo_arch=amd64 ;; \
-      arm64|aarch64) mihomo_arch=arm64 ;; \
+      amd64|x86_64) mihomo_asset=amd64-compatible ;; \
+      arm64|aarch64) mihomo_asset=arm64 ;; \
       *) echo "unsupported architecture: ${TARGETARCH:-$(uname -m)}" >&2; exit 1 ;; \
     esac \
  && curl -fsSL --retry 3 --retry-delay 2 --retry-connrefused -o /tmp/mihomo.gz \
-      "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/mihomo-linux-${mihomo_arch}-${MIHOMO_VERSION}.gz" \
+      "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/mihomo-linux-${mihomo_asset}-${MIHOMO_VERSION}.gz" \
  && test -s /tmp/mihomo.gz \
  && gunzip -c /tmp/mihomo.gz > /usr/local/bin/mihomo \
  && chmod 0755 /usr/local/bin/mihomo \

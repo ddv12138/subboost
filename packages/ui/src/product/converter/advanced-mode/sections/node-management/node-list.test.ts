@@ -237,6 +237,30 @@ describe("NodeManagementNodeList", () => {
     expect(props.setEditingNodeName).toHaveBeenCalledWith(null);
   });
 
+  it("keeps the egress detail out of the wrapping header row", () => {
+    const detail = () => React.createElement("div", { "data-testid": "egress-detail" });
+    const tree = NodeManagementNodeList(makeProps({ renderNodeEgressDetail: detail }));
+    const cards = collectElements(
+      tree,
+      (element) =>
+        typeof element.props.className === "string" && element.props.className.split(/\s+/).includes("group")
+    );
+
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      const children = React.Children.toArray(card.props.children).filter(React.isValidElement) as Array<
+        React.ReactElement<Record<string, any>>
+      >;
+      expect(children).toHaveLength(2);
+
+      const header = children[0];
+      expect(String(header.props.className)).toContain("flex-wrap");
+      // 详情行是标题行的兄弟块级元素，不再作为 flex 子项参与换行（否则 basis-full 会被长文本撑开）。
+      expect(collectElements(header, (element) => element.props["data-testid"] === "egress-detail")).toHaveLength(0);
+      expect(children[1].props["data-testid"]).toBe("egress-detail");
+    }
+  });
+
   it("warns instead of committing rename when the template hides the base name", () => {
     const props = makeProps({ editingNodeName: beta.name, editNodeValue: "New Beta" });
     const input = collectInputs(renderTree(props)).find((element) => element.props.autoFocus);

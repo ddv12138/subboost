@@ -121,57 +121,11 @@ export function NodeManagementNodeList({
                 };
 
                 return (
-                  <div
-                    key={node.name}
-                    className="flex flex-wrap items-center gap-2 text-xs bg-white/5 rounded px-2 py-1.5 group"
-                  >
-                    {editingNodeName === node.name ? (
-                      <>
-                        <ProtocolBadge type={node.type} />
-                        {primaryTag && (
-                          <span
-                            className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-[10px] border border-indigo-500/20"
-                            title={`导入源 tag：${primaryTag}（不可在节点管理修改）`}
-                          >
-                            {primaryTag}
-                          </span>
-                        )}
-                        <Input
-                          value={editNodeValue}
-                          onChange={(e) => setEditNodeValue(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              commitRename();
-                              setEditingNodeName(null);
-                            } else if (e.key === "Escape") {
-                              setEditingNodeName(null);
-                            }
-                          }}
-                          className="flex-1 h-6 text-xs bg-white/10"
-                          autoFocus
-                        />
-                        <button
-                          onClick={() => {
-                            commitRename();
-                            setEditingNodeName(null);
-                          }}
-                          className="p-1 text-green-400 hover:text-green-300"
-                          title="保存"
-                        >
-                          <Check className="h-3 w-3" />
-                        </button>
-                        <button
-                          onClick={() => setEditingNodeName(null)}
-                          className="p-1 text-white/30 hover:text-white/50"
-                          title="取消"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <ProtocolBadge type={node.type} />
-                        <span className="flex-1 min-w-0 flex items-center gap-1">
+                  <div key={node.name} className="rounded bg-white/5 px-2 py-1.5 group">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      {editingNodeName === node.name ? (
+                        <>
+                          <ProtocolBadge type={node.type} />
                           {primaryTag && (
                             <span
                               className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-[10px] border border-indigo-500/20"
@@ -180,150 +134,195 @@ export function NodeManagementNodeList({
                               {primaryTag}
                             </span>
                           )}
-                          <span className="text-white truncate" title={node.name}>
-                            {parts.canEditBase ? parts.baseName : node.name}
-                          </span>
-                          {isRenamed && (
-                            <button
-                              onClick={() => restoreNodeName(node.name)}
-                              className="p-0.5 text-white/30 hover:text-amber-400 transition-colors"
-                              title={`恢复原名: ${originName}`}
-                            >
-                              <RotateCcw className="h-2.5 w-2.5" />
-                            </button>
-                          )}
-                        </span>
-                        {renderNodeEgress?.(node)}
-                        {isListenerPortVisible && (
-                          <>
-                            <span className="text-[10px] text-white/40 whitespace-nowrap">监听端口:</span>
-                            <Input
-                              value={
-                                Object.prototype.hasOwnProperty.call(listenerPortDrafts, node.name)
-                                  ? listenerPortDrafts[node.name]
-                                  : typeof listenerPorts[node.name] === "number"
-                                    ? String(listenerPorts[node.name])
-                                    : ""
+                          <Input
+                            value={editNodeValue}
+                            onChange={(e) => setEditNodeValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                commitRename();
+                                setEditingNodeName(null);
+                              } else if (e.key === "Escape") {
+                                setEditingNodeName(null);
                               }
-                              onChange={(e) => {
-                                const v = e.target.value;
-                                setListenerPortDrafts((prev) => ({ ...prev, [node.name]: v }));
-                                setListenerPortErrors((prev) => {
-                                  if (!Object.prototype.hasOwnProperty.call(prev, node.name)) return prev;
-                                  const { [node.name]: _removed, ...rest } = prev;
-                                  return rest;
-                                });
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") commitListenerPort(node.name);
-                                if (e.key === "Escape") {
-                                  setListenerPortDrafts((prev) => {
-                                    if (!Object.prototype.hasOwnProperty.call(prev, node.name)) return prev;
-                                    const { [node.name]: _removed, ...rest } = prev;
-                                    return rest;
-                                  });
+                            }}
+                            className="flex-1 h-6 text-xs bg-white/10"
+                            autoFocus
+                          />
+                          <button
+                            onClick={() => {
+                              commitRename();
+                              setEditingNodeName(null);
+                            }}
+                            className="p-1 text-green-400 hover:text-green-300"
+                            title="保存"
+                          >
+                            <Check className="h-3 w-3" />
+                          </button>
+                          <button
+                            onClick={() => setEditingNodeName(null)}
+                            className="p-1 text-white/30 hover:text-white/50"
+                            title="取消"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <ProtocolBadge type={node.type} />
+                          <span className="flex min-w-0 flex-1 basis-24 items-center gap-1">
+                            {primaryTag && (
+                              <span
+                                className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 text-[10px] border border-indigo-500/20"
+                                title={`导入源 tag：${primaryTag}（不可在节点管理修改）`}
+                              >
+                                {primaryTag}
+                              </span>
+                            )}
+                            <span className="text-white truncate" title={node.name}>
+                              {parts.canEditBase ? parts.baseName : node.name}
+                            </span>
+                            {isRenamed && (
+                              <button
+                                onClick={() => restoreNodeName(node.name)}
+                                className="p-0.5 text-white/30 hover:text-amber-400 transition-colors"
+                                title={`恢复原名: ${originName}`}
+                              >
+                                <RotateCcw className="h-2.5 w-2.5" />
+                              </button>
+                            )}
+                          </span>
+                          {renderNodeEgress?.(node)}
+                          {isListenerPortVisible && (
+                            <>
+                              <span className="text-[10px] text-white/40 whitespace-nowrap">监听端口:</span>
+                              <Input
+                                value={
+                                  Object.prototype.hasOwnProperty.call(listenerPortDrafts, node.name)
+                                    ? listenerPortDrafts[node.name]
+                                    : typeof listenerPorts[node.name] === "number"
+                                      ? String(listenerPorts[node.name])
+                                      : ""
+                                }
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setListenerPortDrafts((prev) => ({ ...prev, [node.name]: v }));
                                   setListenerPortErrors((prev) => {
                                     if (!Object.prototype.hasOwnProperty.call(prev, node.name)) return prev;
                                     const { [node.name]: _removed, ...rest } = prev;
                                     return rest;
                                   });
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") commitListenerPort(node.name);
+                                  if (e.key === "Escape") {
+                                    setListenerPortDrafts((prev) => {
+                                      if (!Object.prototype.hasOwnProperty.call(prev, node.name)) return prev;
+                                      const { [node.name]: _removed, ...rest } = prev;
+                                      return rest;
+                                    });
+                                    setListenerPortErrors((prev) => {
+                                      if (!Object.prototype.hasOwnProperty.call(prev, node.name)) return prev;
+                                      const { [node.name]: _removed, ...rest } = prev;
+                                      return rest;
+                                    });
+                                  }
+                                }}
+                                onBlur={() => commitListenerPort(node.name)}
+                                inputMode="numeric"
+                                placeholder="-"
+                                title={listenerPortErrors[node.name] || "为该节点生成 listeners（mixed）本地监听端口"}
+                                className={cn(
+                                  "h-6 w-16 md:w-[4.5rem] text-[10px] bg-white/10 border-white/10 text-center",
+                                  listenerPortErrors[node.name] && "border-red-500/30 focus:border-red-500/50"
+                                )}
+                              />
+                            </>
+                          )}
+                          <span className="text-[10px] text-white/40 whitespace-nowrap">顺序:</span>
+                          <div className="flex items-center gap-0.5">
+                            <Input
+                              value={
+                                Object.prototype.hasOwnProperty.call(orderDrafts, node.name)
+                                  ? orderDrafts[node.name]
+                                  : String((nodeIndexByName.get(node.name) ?? 0) + 1)
+                              }
+                              onChange={(e) => setOrderDrafts((prev) => ({ ...prev, [node.name]: e.target.value }))}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  const val = parseInt(orderDrafts[node.name] ?? "", 10);
+                                  if (Number.isFinite(val)) setNodeOrder(node.name, val);
+                                  setOrderDrafts((prev) => {
+                                    const { [node.name]: _removed, ...rest } = prev;
+                                    return rest;
+                                  });
+                                }
+                                if (e.key === "Escape") {
+                                  setOrderDrafts((prev) => {
+                                    const { [node.name]: _removed, ...rest } = prev;
+                                    return rest;
+                                  });
                                 }
                               }}
-                              onBlur={() => commitListenerPort(node.name)}
-                              inputMode="numeric"
-                              placeholder="-"
-                              title={listenerPortErrors[node.name] || "为该节点生成 listeners（mixed）本地监听端口"}
-                              className={cn(
-                                "h-6 w-16 md:w-[4.5rem] text-[10px] bg-white/10 border-white/10 text-center",
-                                listenerPortErrors[node.name] && "border-red-500/30 focus:border-red-500/50"
-                              )}
-                            />
-                          </>
-                        )}
-                        <span className="text-[10px] text-white/40 whitespace-nowrap">顺序:</span>
-                        <div className="flex items-center gap-0.5">
-                          <Input
-                            value={
-                              Object.prototype.hasOwnProperty.call(orderDrafts, node.name)
-                                ? orderDrafts[node.name]
-                                : String((nodeIndexByName.get(node.name) ?? 0) + 1)
-                            }
-                            onChange={(e) => setOrderDrafts((prev) => ({ ...prev, [node.name]: e.target.value }))}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
+                              onBlur={() => {
                                 const val = parseInt(orderDrafts[node.name] ?? "", 10);
                                 if (Number.isFinite(val)) setNodeOrder(node.name, val);
                                 setOrderDrafts((prev) => {
                                   const { [node.name]: _removed, ...rest } = prev;
                                   return rest;
                                 });
-                              }
-                              if (e.key === "Escape") {
-                                setOrderDrafts((prev) => {
-                                  const { [node.name]: _removed, ...rest } = prev;
-                                  return rest;
-                                });
-                              }
-                            }}
-                            onBlur={() => {
-                              const val = parseInt(orderDrafts[node.name] ?? "", 10);
-                              if (Number.isFinite(val)) setNodeOrder(node.name, val);
-                              setOrderDrafts((prev) => {
-                                const { [node.name]: _removed, ...rest } = prev;
-                                return rest;
-                              });
-                            }}
-                            inputMode="numeric"
-                            title="排序位置（1=最前）"
-                            className="h-6 w-10 text-[10px] bg-white/10 border-white/10 text-center px-1"
-                          />
-                          <div className="flex flex-col">
-                            <button
-                              onClick={() => moveNode(node.name, "up")}
-                              disabled={(nodeIndexByName.get(node.name) ?? 0) <= 0}
-                              className="h-3 w-4 flex items-center justify-center text-white/30 hover:text-indigo-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                              title="上移"
-                            >
-                              <ChevronUp className="h-2.5 w-2.5" />
-                            </button>
-                            <button
-                              onClick={() => moveNode(node.name, "down")}
-                              disabled={(nodeIndexByName.get(node.name) ?? 0) >= nodes.length - 1}
-                              className="h-3 w-4 flex items-center justify-center text-white/30 hover:text-indigo-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                              title="下移"
-                            >
-                              <ChevronDown className="h-2.5 w-2.5" />
-                            </button>
+                              }}
+                              inputMode="numeric"
+                              title="排序位置（1=最前）"
+                              className="h-6 w-10 text-[10px] bg-white/10 border-white/10 text-center px-1"
+                            />
+                            <div className="flex flex-col">
+                              <button
+                                onClick={() => moveNode(node.name, "up")}
+                                disabled={(nodeIndexByName.get(node.name) ?? 0) <= 0}
+                                className="h-3 w-4 flex items-center justify-center text-white/30 hover:text-indigo-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                title="上移"
+                              >
+                                <ChevronUp className="h-2.5 w-2.5" />
+                              </button>
+                              <button
+                                onClick={() => moveNode(node.name, "down")}
+                                disabled={(nodeIndexByName.get(node.name) ?? 0) >= nodes.length - 1}
+                                className="h-3 w-4 flex items-center justify-center text-white/30 hover:text-indigo-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                                title="下移"
+                              >
+                                <ChevronDown className="h-2.5 w-2.5" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                        <button
-                          onClick={() => {
-                            if (parts.tag && !parts.canEditBase) {
-                              toast({
-                                title: "无法重命名该节点",
-                                description:
-                                  "当前节点命名模板无法解析 {name}；请在导入源高级编辑中调整模板并重新导入后再重命名",
-                                variant: "warning",
-                              });
-                              return;
-                            }
-                            setEditingNodeName(node.name);
-                            setEditNodeValue(parts.baseName);
-                          }}
-                          className="p-1 text-white/50 hover:text-indigo-400 transition-colors"
-                          title="重命名"
-                        >
-                          <Pencil className="h-3 w-3" />
-                        </button>
-                        <button
-                          onClick={() => removeNode(node.name)}
-                          className="p-1 text-white/50 hover:text-red-400 transition-colors"
-                          title="删除"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </>
-                    )}
+                          <button
+                            onClick={() => {
+                              if (parts.tag && !parts.canEditBase) {
+                                toast({
+                                  title: "无法重命名该节点",
+                                  description:
+                                    "当前节点命名模板无法解析 {name}；请在导入源高级编辑中调整模板并重新导入后再重命名",
+                                  variant: "warning",
+                                });
+                                return;
+                              }
+                              setEditingNodeName(node.name);
+                              setEditNodeValue(parts.baseName);
+                            }}
+                            className="p-1 text-white/50 hover:text-indigo-400 transition-colors"
+                            title="重命名"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          <button
+                            onClick={() => removeNode(node.name)}
+                            className="p-1 text-white/50 hover:text-red-400 transition-colors"
+                            title="删除"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </>
+                      )}
+                    </div>
                     {renderNodeEgressDetail?.(node)}
                   </div>
                 );

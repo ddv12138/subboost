@@ -11,12 +11,13 @@ import type {
 } from "@subboost/ui/store/config-store/egress";
 import { cn } from "@subboost/ui/lib/utils";
 
+// 与基础组件（Badge/Button）一致的浅色主题配色，保证白底上的文字对比度。
 const TONE_CLASS: Record<EgressDisplayTone, string> = {
-  neutral: "border-white/10 bg-white/5 text-white/50",
-  info: "border-indigo-500/40 bg-indigo-500/10 text-indigo-300",
-  success: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
-  warning: "border-amber-500/40 bg-amber-500/10 text-amber-300",
-  danger: "border-red-500/40 bg-red-500/10 text-red-300",
+  neutral: "border-neutral-200 bg-neutral-100 text-neutral-600",
+  info: "border-indigo-200 bg-indigo-50 text-indigo-700",
+  success: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  warning: "border-amber-200 bg-amber-50 text-amber-800",
+  danger: "border-red-200 bg-red-50 text-red-700",
 };
 
 const FAMILY_LABEL: Record<"ipv4" | "ipv6", string> = {
@@ -120,16 +121,15 @@ export function NodeEgressDetail({ model }: { model: NodeEgressDisplayModel }) {
   const recheckTitle = model.view.status === "not-checked" ? "检测出口" : "重新检测出口";
 
   return (
-    <div className="flex basis-full flex-wrap items-start gap-x-2 gap-y-1 border-t border-white/5 pt-1 text-[10px] leading-relaxed text-white/45">
-      {model.unprobeableReason ? <Ban className="mt-0.5 h-2.5 w-2.5 shrink-0 text-white/30" /> : null}
+    <div className="mt-1 flex w-full min-w-0 max-w-full basis-full flex-wrap items-start gap-x-2 gap-y-1 border-t border-neutral-200 pt-1 text-[10px] leading-relaxed text-neutral-600">
+      {model.unprobeableReason ? <Ban className="mt-0.5 h-2.5 w-2.5 shrink-0 text-neutral-400" /> : null}
       {model.view.status === "failed" || model.view.status === "no-result" ? (
-        <AlertTriangle className="mt-0.5 h-2.5 w-2.5 shrink-0 text-amber-400/80" />
+        <AlertTriangle className="mt-0.5 h-2.5 w-2.5 shrink-0 text-amber-600" />
       ) : null}
-      <div className="min-w-0 flex-1">
+      {/* 出口失败原因可能很长：允许在任意位置换行，不再用 nowrap 撑开容器。 */}
+      <div className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
         {segments.map((segment) => (
-          <div key={segment} className="truncate" title={segment}>
-            {segment}
-          </div>
+          <div key={segment}>{segment}</div>
         ))}
       </div>
       {canRecheck && (
@@ -137,7 +137,7 @@ export function NodeEgressDetail({ model }: { model: NodeEgressDisplayModel }) {
           onClick={model.onRecheck}
           disabled={model.running}
           title={recheckTitle}
-          className="flex shrink-0 items-center gap-1 rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-white/60 hover:border-indigo-400/40 hover:text-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[10px] text-neutral-700 hover:border-indigo-300 hover:text-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {model.running ? (
             <Loader2 className="h-2.5 w-2.5 animate-spin" />
@@ -187,23 +187,23 @@ export function NodeEgressProbeControls({
       </Button>
 
       {running && progress ? (
-        <span className="text-[10px] text-indigo-300">
+        <span className="text-[10px] text-indigo-700">
           已完成 {progress.done}/{progress.total}
         </span>
       ) : null}
 
       {!running && lastRunAt !== null ? (
-        <span className="text-[10px] text-white/40">最近检测：{formatDateTimeInBeijing(lastRunAt)}</span>
+        <span className="text-[10px] text-neutral-500">最近检测：{formatDateTimeInBeijing(lastRunAt)}</span>
       ) : null}
 
       {skippedCount > 0 ? (
-        <span className="text-[10px] text-white/35" title="proxy-providers 来源节点与信息节点不参与出口检测">
+        <span className="text-[10px] text-neutral-500" title="proxy-providers 来源节点与信息节点不参与出口检测">
           {skippedCount} 个节点不参与检测
         </span>
       ) : null}
 
       {error ? (
-        <span className="flex items-center gap-1 text-[10px] text-red-300">
+        <span className="flex items-center gap-1 text-[10px] text-red-700">
           <AlertTriangle className="h-3 w-3" />
           {error}
         </span>

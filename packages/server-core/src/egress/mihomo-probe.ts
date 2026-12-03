@@ -87,7 +87,7 @@ export interface MihomoEgressProbeOptions {
   fileSystem?: ProbeFileSystem;
   http?: ProbeHttpClient;
   allocatePort?: () => Promise<number>;
-  waitForListener?: (port: number, timeoutMs: number) => Promise<void>;
+  waitForListener?: (port: number, timeoutMs: number, signal: AbortSignal) => Promise<void>;
   startupTimeoutMs?: number;
 }
 
@@ -116,6 +116,12 @@ function describeError(error: unknown): string {
   return "未知错误";
 }
 
+function describeProcessExit({ code, signal, stderr }: ProbeProcessExit): string {
+  const reason = code !== null ? `退出码 ${code}` : `信号 ${signal ?? "未知"}`;
+  const detail = stderr.trim();
+  return `Mihomo 探测进程已退出（${reason}）${detail ? `：${detail}` : ""}`;
+}
+
 function defaultFileSystem(): ProbeFileSystem {
   return {
     createTempDir: async (prefix) => mkdtemp(path.join(os.tmpdir(), prefix)),
@@ -140,7 +146,7 @@ function defaultRunner(): ProbeProcessRunner {
           stderr = `${stderr}${String(chunk)}`.slice(-2000);
         });
         const exited = new Promise<ProbeProcessExit>((settle) => {
-          child.once("exit", (code, signal) => settle({ code, signal, stderr }));
+          child.once("close", (code, signal) => settle({ code, signal, stderr }));
         });
         let settled = false;
         child.once("error", (error) => {
@@ -180,9 +186,9 @@ function defaultAllocatePort(): Promise<number> {
   });
 }
 
-async function defaultWaitForListener(port: number, timeoutMs: number): Promise<void> {
+async function defaultWaitForListener(port: number, timeoutMs: number, signal: AbortSignal): Promise<void> {
   const deadline = Date.now() + timeoutMs;
-  for (;;) {
+  while (!signal.aborted) {
     const connected = await new Promise<boolean>((resolve) => {
       const socket = net.connect({ host: "127.0.0.1", port });
       socket.once("connect", () => {
@@ -376,15 +382,22 @@ export function createMihomoEgressProbe(options: MihomoEgressProbeOptions): Miho
     }
     handle = startedHandle;
 
+    const startup = new AbortController();
+    const ready = Promise.all([...builtPlan.listeners.values()].map(async (listener) => {
+      await waitForListener(listener.port, startupTimeoutMs, startup.signal);
+    })).then(() => null, (error: unknown) => {
+      throw new Error(`Mihomo 探测入站未就绪：${describeError(error)}`);
+    });
     try {
-      for (const listener of builtPlan.listeners.values()) {
-        await waitForListener(listener.port, startupTimeoutMs);
-      }
+      const exit = await Promise.race([startedHandle.exited, ready]);
+      if (exit) throw new Error(describeProcessExit(exit));
+      return startedHandle;
     } catch (error) {
       await cleanup();
-      throw new Error(`Mihomo 探测入站未就绪：${describeError(error)}`);
+      throw error;
+    } finally {
+      startup.abort();
     }
-    return startedHandle;
   }
 
   async function ensureStarted(): Promise<ProbeProcessHandle> {
@@ -406,11 +419,7 @@ export function createMihomoEgressProbe(options: MihomoEgressProbeOptions): Miho
     if (!listener) throw new Error(`节点「${request.node.name}」没有可用的独立入站`);
 
     const exit = await Promise.race([currentHandle.exited, Promise.resolve(null)]);
-    if (exit) {
-      const reason = exit.code !== null ? `退出码 ${exit.code}` : `信号 ${exit.signal ?? "未知"}`;
-      const detail = exit.stderr.trim() ? `：${exit.stderr.trim()}` : "";
-      throw new Error(`Mihomo 探测进程已退出（${reason}）${detail}`);
-    }
+    if (exit) throw new Error(describeProcessExit(exit));
 
     const url = endpoints[request.family];
     const client = options.http ?? defaultHttpClient();

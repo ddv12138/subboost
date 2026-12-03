@@ -32,9 +32,8 @@ manifest。
 
 `local/Dockerfile` 的 `mihomo` 阶段按目标架构下载固定版本二进制：
 
-- `ARG TARGETARCH` 由 Buildx 注入，`case` 把 `amd64`/`x86_64` 映射到 `amd64`，`arm64`/`aarch64` 映射到
-  `arm64`，其余架构直接失败，不会静默产出错误镜像。
-- 下载地址按 `mihomo-linux-<arch>-<MIHOMO_VERSION>.gz` 拼接，`MIHOMO_VERSION` 固定为 `v1.19.34`。
+- Buildx 通过 `TARGETARCH` 选择发布资产。`amd64` 或 `x86_64` 使用 `amd64-compatible`，以支持没有 x86-64-v3 指令集的宿主机。`arm64` 或 `aarch64` 使用 `arm64`。其他架构会使构建失败。
+- 下载地址按 `mihomo-linux-<资产后缀>-<MIHOMO_VERSION>.gz` 拼接，`MIHOMO_VERSION` 固定为 `v1.19.34`。
 - 下载后校验文件非空、解压、设置 `0755`，并以 `mihomo -v` 做一次启动自检，任一环节失败都会让构建失败。
 - `runner` 阶段设置 `SUBBOOST_MIHOMO_PATH=/usr/local/bin/mihomo` 与 `SUBBOOST_DATA_DIR=/data`，创建
   `/data` 并交给 UID 1000；GeoIP 数据库就落在 `/data/geoip/` 下，能随数据卷持久化。
@@ -44,7 +43,7 @@ manifest。
 在没有可用 Docker 守护进程的环境里，可以用下面的命令核对构建阶段实际下载的资产是否可用：
 
 ```bash
-curl -fsSL -o m-amd64.gz "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-v1.19.34.gz"
+curl -fsSL -o m-amd64.gz "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-compatible-v1.19.34.gz"
 curl -fsSL -o m-arm64.gz "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-arm64-v1.19.34.gz"
 ```
 

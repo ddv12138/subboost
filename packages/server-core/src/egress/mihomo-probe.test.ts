@@ -254,6 +254,27 @@ describe("createMihomoEgressProbe", () => {
     expect(harness.removed).toEqual([harness.createdDirs[0]]);
   });
 
+  it("进程在监听前退出时立即返回启动错误，而不是等待入站超时", async () => {
+    const harness = buildHarness();
+    const batch = createMihomoEgressProbe(options(harness, {
+      waitForListener: async () => {
+        harness.handleExit({
+          code: 1,
+          signal: null,
+          stderr: "This program can only be run on AMD64 processors with v3 microarchitecture support.",
+        });
+        throw new Error("入站端口未就绪");
+      },
+    }));
+
+    await expect(
+      batch.probe({ node: landing, family: "ipv4", timeoutMs: 2000 })
+    ).rejects.toThrow(/Mihomo 探测进程已退出.*AMD64 processors with v3/);
+    expect(harness.httpCalls).toHaveLength(0);
+    await batch.close();
+    expect(harness.removed).toEqual(harness.createdDirs);
+  });
+
   it("进程提前退出时返回可读的失败原因", async () => {
     const harness = buildHarness();
     const batch = createMihomoEgressProbe(options(harness));
