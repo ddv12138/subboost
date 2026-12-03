@@ -1,4 +1,5 @@
 import type { ParsedNode, ParseResult } from "@subboost/core/types/node";
+import type { NodeEgressProbeResult } from "./egress";
 import type {
   BuiltinRuleEdits,
   CustomProxyGroup,
@@ -309,6 +310,9 @@ export interface ConfigActions {
   // 测速筛选
   setSpeedTest: (value: Partial<SpeedTestConfig>) => void;
   applyNodeLatencies: (results: Array<{ name: string; latency: number | null }>) => void;
+
+  // 节点出口检测（结果只写入编辑器状态，暂不持久化）
+  applyEgressResults: (results: NodeEgressProbeResult[]) => void;
 
   // 生成配置
   generateConfig: () => string;

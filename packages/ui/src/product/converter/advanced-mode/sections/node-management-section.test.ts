@@ -44,7 +44,11 @@ vi.mock("react", async (importOriginal) => {
 });
 
 vi.mock("lucide-react", () => ({
+  AlertTriangle: () => null,
+  Ban: () => null,
   List: () => null,
+  Loader2: () => null,
+  RefreshCw: () => null,
   Search: () => null,
 }));
 vi.mock("@subboost/ui/components/ui/badge", () => ({ Badge: () => null }));
