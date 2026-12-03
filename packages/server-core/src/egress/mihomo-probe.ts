@@ -354,7 +354,12 @@ export function createMihomoEgressProbe(options: MihomoEgressProbeOptions): Miho
     const builtPlan = buildProbePlan(probeTargets, options.chainNodes, options.dialerProxyGroups, ports);
     plan = builtPlan;
     const configPath = path.join(dir, "config.yaml");
-    await fileSystem.writeFile(configPath, builtPlan.config);
+    try {
+      await fileSystem.writeFile(configPath, builtPlan.config);
+    } catch (error) {
+      await cleanup();
+      throw new Error(`无法写入探测配置：${describeError(error)}`);
+    }
 
     let startedHandle: ProbeProcessHandle;
     try {

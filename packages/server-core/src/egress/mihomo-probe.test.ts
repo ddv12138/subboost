@@ -367,4 +367,22 @@ describe("createMihomoEgressProbe", () => {
     expect(harness.started).toHaveLength(0);
     await batch.close();
   });
+
+  it("配置写入失败时报错并清理临时目录", async () => {
+    const harness = buildHarness();
+    harness.fileSystem = {
+      ...harness.fileSystem,
+      async writeFile() {
+        throw new Error("disk full");
+      },
+    };
+    const batch = createMihomoEgressProbe(options(harness));
+
+    await expect(
+      batch.probe({ node: landing, family: "ipv4", timeoutMs: 2000 })
+    ).rejects.toThrow(/无法写入探测配置.*disk full/);
+    expect(harness.started).toHaveLength(0);
+    expect(harness.removed).toEqual([harness.createdDirs[0]]);
+    await batch.close();
+  });
 });
