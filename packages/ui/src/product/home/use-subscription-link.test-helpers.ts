@@ -69,6 +69,7 @@ export function makeOptions(overrides: Record<string, unknown> = {}) {
     testInterval: 600,
     cnIpNoResolve: true,
     experimentalCnUseCnRuleSet: false,
+    countryGroups: { enabled: true, countries: ["jp", "us"] },
     ...overrides,
   } as any;
 }

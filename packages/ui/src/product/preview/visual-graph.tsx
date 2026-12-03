@@ -6,10 +6,10 @@ import { useShallow } from "zustand/react/shallow";
 import { ProtocolBadge } from "@subboost/ui/components/ui/protocol-badge";
 import { cn } from "@subboost/ui/lib/utils";
 import { useConfigStore } from "@subboost/ui/store/config-store";
-import {
-  PROXY_GROUP_MODULES,
-  generateProxyGroups,
-} from "@subboost/core/generator/proxy-groups";
+import { computeGeneratedConfigPreview } from "@subboost/ui/store/config-store/generated-yaml";
+import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
+import { getCountryGroupPreset } from "@subboost/core/country-groups";
+import type { CountryGroupCountry } from "@subboost/core/types/config";
 import { getModuleRuleOrderKey } from "@subboost/core/generator/module-rules";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
 import { resolveProxyGroupTargetName } from "@subboost/core/proxy-group-targets";
@@ -26,39 +26,26 @@ import {
  * 展示代理组、节点、规则之间的关系
  */
 export function VisualGraph() {
+  const state = useConfigStore();
   const {
     nodes,
-    enabledProxyGroups,
-    dialerProxyGroups,
-    customRules,
-    customProxyGroups,
-    customRuleSets,
-    proxyGroupAdvanced,
-    builtinRuleEdits,
-    proxyGroupNameOverrides,
-    proxyGroupOrder,
-    testUrl,
-    testInterval,
-    ruleProviderBaseUrl,
+    dialerProxyGroups = [],
+    customRules = [],
+    customProxyGroups = [],
+    customRuleSets = [],
+    proxyGroupAdvanced = {},
+    builtinRuleEdits = {},
+    proxyGroupNameOverrides = {},
+    proxyGroupOrder = [],
     setProxyGroupOrder,
-  } = useConfigStore(
-    useShallow((state) => ({
-      nodes: state.nodes,
-      enabledProxyGroups: state.enabledProxyGroups,
-      dialerProxyGroups: state.dialerProxyGroups ?? [],
-      customRules: state.customRules ?? [],
-      customProxyGroups: state.customProxyGroups ?? [],
-      customRuleSets: state.customRuleSets ?? [],
-      proxyGroupAdvanced: state.proxyGroupAdvanced ?? {},
-      builtinRuleEdits: state.builtinRuleEdits ?? {},
-      proxyGroupNameOverrides: state.proxyGroupNameOverrides ?? {},
-      proxyGroupOrder: state.proxyGroupOrder ?? [],
-      testUrl: state.testUrl,
-      testInterval: state.testInterval,
-      ruleProviderBaseUrl: state.ruleProviderBaseUrl,
-      setProxyGroupOrder: state.setProxyGroupOrder,
-    })),
+  } = state;
+
+  // 预览与 YAML 共用同一份最终生成结果，国家组成员和节点数量不会偏离实际订阅
+  const generatedPreview = React.useMemo(
+    () => computeGeneratedConfigPreview(state),
+    [state],
   );
+  const finalNodes = generatedPreview.outputNodes;
 
   const enabledDialerProxyGroups = React.useMemo(
     () => dialerProxyGroups.filter((g) => g && g.enabled !== false),
@@ -111,34 +98,14 @@ export function VisualGraph() {
     [proxyGroupNameOverrides],
   );
 
-  // 节点名称列表
-  // 生成当前配置下的代理组（用于显示“默认选中项”）
-  const generatedProxyGroups = React.useMemo(() => {
-    if (nodes.length === 0) return [];
-    return generateProxyGroups({
-      nodes,
-      enabledModules: enabledProxyGroups,
-      ruleProviderBaseUrl,
-      testUrl,
-      testInterval,
-      customProxyGroups: activeCustomProxyGroups,
-      customRuleSets,
-      proxyGroupAdvanced,
-      builtinRuleEdits,
-      proxyGroupNameOverrides,
-    });
-  }, [
-    nodes,
-    enabledProxyGroups,
-    ruleProviderBaseUrl,
-    testUrl,
-    testInterval,
-    activeCustomProxyGroups,
-    customRuleSets,
-    proxyGroupAdvanced,
-    builtinRuleEdits,
-    proxyGroupNameOverrides,
-  ]);
+  const generatedProxyGroups = generatedPreview.proxyGroups;
+  const countryGroupByName = React.useMemo(() => {
+    const map = new Map<string, CountryGroupCountry>();
+    for (const [country, name] of Object.entries(generatedPreview.countryGroupNames)) {
+      map.set(name, country as CountryGroupCountry);
+    }
+    return map;
+  }, [generatedPreview.countryGroupNames]);
 
   // 按生成后的 proxy-groups 顺序展示（更贴近 Clash 实际 UI）
   const displayGroups = React.useMemo((): VisualDisplayGroup[] => {
@@ -153,6 +120,11 @@ export function VisualGraph() {
     for (const g of activeCustomProxyGroups) {
       if (!g || typeof g.name !== "string" || !g.name.trim()) continue;
       customByName.set(g.name.trim(), g);
+    }
+    const dialerByName = new Map<string, (typeof enabledDialerProxyGroups)[number]>();
+    for (const g of enabledDialerProxyGroups) {
+      if (!g || typeof g.name !== "string" || !g.name.trim()) continue;
+      dialerByName.set(g.name.trim(), g);
     }
     const moduleNames = Object.fromEntries(
       PROXY_GROUP_MODULES.map((module) => [module.id, resolveModuleName(module)]),
@@ -224,6 +196,43 @@ export function VisualGraph() {
         };
       }
 
+      const country = groupName ? countryGroupByName.get(groupName) : undefined;
+      if (country) {
+        const members = Array.isArray(g.proxies) ? g.proxies : [];
+        const nodeMembers = members.filter((member) => member !== "REJECT");
+        return {
+          id: `country:${country}`,
+          name: groupName,
+          emoji: getCountryGroupPreset(country).emoji,
+          groupType: g.type,
+          strategy: g.strategy,
+          category: "custom",
+          country: {
+            code: country,
+            memberCount: nodeMembers.length,
+            empty: nodeMembers.length === 0,
+          },
+          rules: [],
+        };
+      }
+
+      const dialerGroup = groupName ? dialerByName.get(groupName) : undefined;
+      if (dialerGroup) {
+        return {
+          id: `dialer:${dialerGroup.id}`,
+          name: groupName,
+          emoji: getDialerEmojiFromName(groupName),
+          groupType: g.type || dialerGroup.type,
+          category: "dialer",
+          rules: [],
+          dialer: {
+            relayNodes: Array.isArray(dialerGroup.relayNodes) ? dialerGroup.relayNodes : [],
+            targetNodes: Array.isArray(dialerGroup.targetNodes) ? dialerGroup.targetNodes : [],
+            type: dialerGroup.type,
+          },
+        };
+      }
+
       const cg = groupName ? customByName.get(groupName) : undefined;
       return {
         id: cg ? `custom:${cg.id}` : `name:${groupName}`,
@@ -248,36 +257,7 @@ export function VisualGraph() {
       };
     });
 
-    const dialerGroups: VisualDisplayGroup[] =
-      enabledDialerProxyGroups.length === 0
-        ? []
-        : enabledDialerProxyGroups.map((g) => ({
-            id: `dialer:${g.id}`,
-            name: g.name,
-            emoji: getDialerEmojiFromName(g.name),
-            groupType: g.type,
-            category: "dialer",
-            rules: [],
-            dialer: {
-              relayNodes: Array.isArray(g.relayNodes) ? g.relayNodes : [],
-              targetNodes: Array.isArray(g.targetNodes) ? g.targetNodes : [],
-              type: g.type,
-            },
-          }));
-
-    const merged = (() => {
-      if (dialerGroups.length === 0) return base;
-
-      // 按 Clash UI 默认顺序：插入到“自动选择(auto)”和“广告拦截(ad)”之间
-      const autoIndex = base.findIndex((g) => g.id === "module:auto");
-      const insertAt =
-        autoIndex >= 0 ? autoIndex + 1 : Math.min(2, base.length);
-      return [
-        ...base.slice(0, insertAt),
-        ...dialerGroups,
-        ...base.slice(insertAt),
-      ];
-    })();
+    const merged = base;
 
     const orderKeys =
       Array.isArray(proxyGroupOrder) && proxyGroupOrder.length > 0
@@ -313,6 +293,7 @@ export function VisualGraph() {
       .filter(Boolean) as VisualDisplayGroup[];
   }, [
     activeCustomProxyGroups,
+    countryGroupByName,
     enabledDialerProxyGroups,
     generatedProxyGroups,
     customRuleSets,
@@ -382,7 +363,8 @@ export function VisualGraph() {
       .sort((a, b) => a.order - b.order);
   }, [enabledDialerProxyGroups.length, displayGroups]);
 
-  if (nodes.length === 0) {
+  // 只有 proxy-providers 来源时没有内联节点，但仍然会生成代理组，此时也要展示分组关系图
+  if (finalNodes.length === 0 && displayGroups.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-white/50">
         <Network className="h-12 w-12 mb-3 opacity-50" />
@@ -410,7 +392,7 @@ export function VisualGraph() {
       <div className="grid grid-cols-3 gap-2 text-center">
         <div className="rounded-lg bg-white/5 p-2">
           <div className="text-lg font-bold text-primary-500">
-            {nodes.length}
+            {finalNodes.length}
           </div>
           <div className="text-[10px] text-white/50">节点</div>
         </div>
@@ -449,12 +431,12 @@ export function VisualGraph() {
             节点列表
           </span>
           <span className="text-[10px] text-white/50">
-            共 {nodes.length} 个
+            共 {finalNodes.length} 个
           </span>
         </div>
 
         <div className="max-h-48 overflow-y-auto space-y-1 rounded-lg bg-white/5 p-2">
-          {nodes.slice(0, 50).map((node, idx) => (
+          {finalNodes.slice(0, 50).map((node, idx) => (
             <div
               key={node.name + idx}
               className="flex items-center gap-2 rounded-md px-2 py-1 text-[10px] hover:bg-white/5"
@@ -486,9 +468,9 @@ export function VisualGraph() {
               <ProtocolBadge type={node.type} className="flex-shrink-0" />
             </div>
           ))}
-          {nodes.length > 50 && (
+          {finalNodes.length > 50 && (
             <div className="text-center text-[10px] text-white/50 py-1">
-              ... 还有 {nodes.length - 50} 个节点
+              ... 还有 {finalNodes.length - 50} 个节点
             </div>
           )}
         </div>

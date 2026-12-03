@@ -2,7 +2,11 @@ import type { BuiltinRuleEdits, CustomRule, CustomRuleSet, ProxyGroupRuleTarget 
 import type { CustomProxyGroup } from "@subboost/core/types/config";
 import { getCustomRuleOrderKey } from "@subboost/core/rules/custom-rule-utils";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
-import { resolveProxyGroupTargetName } from "@subboost/core/proxy-group-targets";
+import {
+  isMissingCountryGroupTarget,
+  resolveProxyGroupTargetName,
+} from "@subboost/core/proxy-group-targets";
+import { describeMissingCountryRuleTarget } from "@subboost/core/country-groups";
 import { PROXY_GROUP_MODULES, type ProxyGroupModule, type ProxyGroupRule } from "./proxy-group-modules";
 import { getEffectiveModuleRules, getModuleRuleOrderKey } from "./module-rules";
 import { createPolicyTargetResolver } from "./policy-targets";
@@ -22,6 +26,8 @@ export interface GeneratedRuleEntry {
   noResolve: boolean;
   editable: boolean;
   enabled: boolean;
+  /** 国家组目标未启用或已不存在时的说明：该规则生成后会被拒绝。 */
+  targetWarning?: string;
 }
 
 export interface RulesGenerateOptions {
@@ -36,6 +42,8 @@ export interface RulesGenerateOptions {
   ruleOrder?: string[];
   availablePolicyTargets?: string[];
   fallbackPolicyTarget?: string;
+  /** 当前生成的「国家代码 → 组名」映射；规则里的国家目标据此解析，缺失时回退 REJECT。 */
+  countryGroupNames?: Record<string, string>;
 }
 
 export const EXPERIMENTAL_CN_RULE: ProxyGroupRule = {
@@ -141,7 +149,8 @@ function buildModuleRuleEntry(
   proxyGroupNameOverrides?: Record<string, string>,
   cnIpNoResolve?: boolean,
   customProxyGroups: CustomProxyGroup[] = [],
-  resolvePolicyTarget: (target: string) => string = (target) => target
+  resolvePolicyTarget: (target: string) => string = (target) => target,
+  countryGroupNames?: Record<string, string>
 ): GeneratedRuleEntry {
   const key = getModuleRuleOrderKey(module.id, rule.id);
   const edit = builtinRuleEdits?.[key];
@@ -150,6 +159,7 @@ function buildModuleRuleEntry(
   const targetName = resolveProxyGroupTargetName(edit?.target || defaultTarget, {
     moduleNames,
     customProxyGroups,
+    countryGroupNames,
     fallbackTarget: defaultTarget,
   });
   const target = resolvePolicyTarget(targetName);
@@ -170,6 +180,7 @@ function buildModuleRuleEntry(
     noResolve,
     editable: false,
     enabled: edit?.enabled !== false,
+    ...(buildCountryTargetWarning(edit?.target, countryGroupNames)),
   };
 }
 
@@ -177,10 +188,13 @@ function buildCustomRuleEntry(
   rule: CustomRuleLike,
   moduleNames: Record<string, string>,
   customProxyGroups: CustomProxyGroup[] = [],
-  resolvePolicyTarget: (target: string) => string = (target) => target
+  resolvePolicyTarget: (target: string) => string = (target) => target,
+  countryGroupNames?: Record<string, string>
 ): GeneratedRuleEntry {
   const noResolve = Boolean(rule.noResolve) && (rule.type === "IP-CIDR" || rule.type === "IP-CIDR6");
-  const target = resolvePolicyTarget(resolveProxyGroupTargetName(rule.target, { moduleNames, customProxyGroups }));
+  const target = resolvePolicyTarget(
+    resolveProxyGroupTargetName(rule.target, { moduleNames, customProxyGroups, countryGroupNames })
+  );
   let text = `${rule.type},${rule.value},${target}`;
   if (noResolve) text += ",no-resolve";
 
@@ -194,6 +208,7 @@ function buildCustomRuleEntry(
     noResolve,
     editable: true,
     enabled: true,
+    ...(buildCountryTargetWarning(rule.target, countryGroupNames)),
   };
 }
 
@@ -201,10 +216,13 @@ function buildCustomRuleSetEntry(
   ruleSet: CustomRuleSetLike,
   moduleNames: Record<string, string>,
   customProxyGroups: CustomProxyGroup[] = [],
-  resolvePolicyTarget: (target: string) => string = (target) => target
+  resolvePolicyTarget: (target: string) => string = (target) => target,
+  countryGroupNames?: Record<string, string>
 ): GeneratedRuleEntry {
   const noResolve = Boolean(ruleSet.noResolve);
-  const target = resolvePolicyTarget(resolveProxyGroupTargetName(ruleSet.target, { moduleNames, customProxyGroups }));
+  const target = resolvePolicyTarget(
+    resolveProxyGroupTargetName(ruleSet.target, { moduleNames, customProxyGroups, countryGroupNames })
+  );
   let text = `RULE-SET,${ruleSet.id},${target}`;
   if (noResolve) text += ",no-resolve";
 
@@ -218,6 +236,7 @@ function buildCustomRuleSetEntry(
     noResolve,
     editable: true,
     enabled: true,
+    ...(buildCountryTargetWarning(ruleSet.target, countryGroupNames)),
   };
 }
 
@@ -227,11 +246,16 @@ function buildOrderedEditableEntries(
   ruleOrder?: string[],
   moduleNames: Record<string, string> = {},
   customProxyGroups: CustomProxyGroup[] = [],
-  resolvePolicyTarget: (target: string) => string = (target) => target
+  resolvePolicyTarget: (target: string) => string = (target) => target,
+  countryGroupNames?: Record<string, string>
 ): GeneratedRuleEntry[] {
   const defaultEntries: GeneratedRuleEntry[] = [
-    ...customRules.map((rule) => buildCustomRuleEntry(rule, moduleNames, customProxyGroups, resolvePolicyTarget)),
-    ...customRuleSets.map((ruleSet) => buildCustomRuleSetEntry(ruleSet, moduleNames, customProxyGroups, resolvePolicyTarget)),
+    ...customRules.map((rule) =>
+      buildCustomRuleEntry(rule, moduleNames, customProxyGroups, resolvePolicyTarget, countryGroupNames)
+    ),
+    ...customRuleSets.map((ruleSet) =>
+      buildCustomRuleSetEntry(ruleSet, moduleNames, customProxyGroups, resolvePolicyTarget, countryGroupNames)
+    ),
   ];
   const editableKeys = defaultEntries.map((entry) => entry.key);
   const normalizedEditableOrder = normalizeEditableRuleOrderKeys(ruleOrder, editableKeys);
@@ -257,6 +281,16 @@ function buildSpecialRuleEntry(
     editable: false,
     enabled: true,
   };
+}
+
+function buildCountryTargetWarning(
+  target: ProxyGroupRuleTarget | undefined,
+  countryGroupNames?: Record<string, string>
+): { targetWarning?: string } {
+  if (!target || typeof target === "string") return {};
+  if (!isMissingCountryGroupTarget(target, countryGroupNames)) return {};
+  const country = "country" in target ? target.country : null;
+  return country ? { targetWarning: describeMissingCountryRuleTarget(country) } : {};
 }
 
 export function getCustomRuleSetOrderKey(ruleSetId: string): string {
@@ -374,6 +408,7 @@ function buildCanonicalRuleEntries(options: Omit<RulesGenerateOptions, "ruleOrde
     cnIpNoResolve,
     availablePolicyTargets,
     fallbackPolicyTarget,
+    countryGroupNames,
   } = options;
   const entries: GeneratedRuleEntry[] = [];
   const enabledSet = new Set(enabledModules);
@@ -386,7 +421,8 @@ function buildCanonicalRuleEntries(options: Omit<RulesGenerateOptions, "ruleOrde
     undefined,
     moduleNames,
     activeCustomProxyGroups,
-    resolvePolicyTarget
+    resolvePolicyTarget,
+    countryGroupNames
   );
   const emittedRuleKeys = new Set<string>();
   let insertedEditableEntries = false;
@@ -405,7 +441,8 @@ function buildCanonicalRuleEntries(options: Omit<RulesGenerateOptions, "ruleOrde
       proxyGroupNameOverrides,
       cnIpNoResolve,
       activeCustomProxyGroups,
-      resolvePolicyTarget
+      resolvePolicyTarget,
+      countryGroupNames
     );
     if (emittedRuleKeys.has(entry.key)) return;
     emittedRuleKeys.add(entry.key);
@@ -488,6 +525,7 @@ export function normalizePersistedRuleOrder(options: RulesGenerateOptions): stri
     cnIpNoResolve: options.cnIpNoResolve,
     availablePolicyTargets: options.availablePolicyTargets,
     fallbackPolicyTarget: options.fallbackPolicyTarget,
+    countryGroupNames: options.countryGroupNames,
   });
 
   const allRuleKeys = preMatchEntries.map((entry) => entry.key);
@@ -514,6 +552,7 @@ export function resolveAppliedRuleOrder(options: RulesGenerateOptions): string[]
     cnIpNoResolve: options.cnIpNoResolve,
     availablePolicyTargets: options.availablePolicyTargets,
     fallbackPolicyTarget: options.fallbackPolicyTarget,
+    countryGroupNames: options.countryGroupNames,
   });
 
   const allRuleKeys = preMatchEntries.map((entry) => entry.key);
@@ -598,6 +637,7 @@ export function buildGeneratedRuleEntries(options: RulesGenerateOptions): Genera
     cnIpNoResolve: options.cnIpNoResolve,
     availablePolicyTargets: options.availablePolicyTargets,
     fallbackPolicyTarget: options.fallbackPolicyTarget,
+    countryGroupNames: options.countryGroupNames,
   });
   const orderKeys = resolveAppliedRuleOrder(options);
   const byKey = new Map(preMatchEntries.map((entry) => [entry.key, entry]));

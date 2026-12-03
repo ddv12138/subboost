@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SUBBOOST_TEMPLATE_CONFIG_SCHEMA } from "../templates/config-template";
 import {
   DEFAULT_BASE_CONFIG_YAML,
+  DEFAULT_COUNTRY_GROUPS_CONFIG,
   DEFAULT_SUBBOOST_CONFIG,
   buildDefaultBaseConfigPatch,
   buildDefaultSubBoostTemplateConfig,
@@ -27,6 +28,8 @@ describe("default config builders", () => {
     expect(config.enabledRules).toEqual(config.enabledGroups);
     expect(config.customRules).not.toBe(DEFAULT_SUBBOOST_CONFIG.customRules);
     expect(config.ruleOrder).not.toBe(DEFAULT_SUBBOOST_CONFIG.ruleOrder);
+    expect(config.countryGroups).toEqual({ enabled: false, countries: [] });
+    expect(config.countryGroups).not.toBe(DEFAULT_COUNTRY_GROUPS_CONFIG);
   });
 
   it("builds the base Clash patch with optional overrides", () => {

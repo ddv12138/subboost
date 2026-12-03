@@ -383,6 +383,37 @@ export interface ParseResult {
 }
 
 /**
+ * 出口观测使用的地址族。
+ */
+export type EgressAddressFamily = "ipv4" | "ipv6";
+
+/**
+ * 出口观测状态：成功、本次检测失败、结果已过期或从未测到可用结果。
+ */
+export type EgressStatus = "ok" | "failed" | "unknown";
+
+/**
+ * 节点出口观测结果，只保存在订阅快照中，不写入最终 YAML。
+ */
+export interface EgressObservation {
+  status: EgressStatus;
+  /** 出口 IP；仅在最近一次成功检测时写入。 */
+  ip?: string;
+  /** 两位小写国家码；仅在最近一次成功检测时写入。 */
+  country?: string;
+  /** 本次结果使用的地址族。 */
+  family?: EgressAddressFamily;
+  /** 最近一次成功检测的时间（epoch 毫秒）。 */
+  checkedAt?: number;
+  /** 最近一次检测尝试的时间（epoch 毫秒）。 */
+  attemptedAt?: number;
+  /** 最近一次检测失败的原因。 */
+  error?: string;
+  /** 结果对应的连接身份键，连接配置或中转链变化后不再匹配。 */
+  identityKey?: string;
+}
+
+/**
  * 节点元信息（用于 UI 显示）
  */
 export interface NodeMeta {
@@ -390,6 +421,7 @@ export interface NodeMeta {
   tags?: string[];
   latency?: number;
   isAvailable?: boolean;
+  egress?: EgressObservation;
 }
 
 export type NodeWithMeta = ParsedNode & {

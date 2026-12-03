@@ -1,4 +1,5 @@
 import type { GenerateOptions } from "@subboost/core/generator";
+import type { NodeEgressReadOptions } from "@subboost/core/country-groups";
 import { normalizePersistedRuleOrder } from "@subboost/core/generator/rules";
 import type { DialerProxyGroup } from "@subboost/core/types/template-config";
 import type { ParsedNode } from "@subboost/core/types/node";
@@ -18,6 +19,7 @@ import { ensureCustomRuleId } from "@subboost/core/rules/custom-rule-utils";
 import { DEFAULT_SPEED_TEST_CONFIG, DEFAULT_SUBBOOST_CONFIG } from "@subboost/core/config/defaults";
 import { normalizeRuleModelFromConfig } from "@subboost/core/rules/rule-model";
 import { normalizeProxyGroupAdvancedConfig } from "@subboost/core/proxy-group-advanced";
+import { normalizeCountryGroupsConfig } from "@subboost/core/country-groups";
 import { normalizeProxyGroupTargetRef } from "@subboost/core/proxy-group-targets";
 import { applyEnabledSourcesToGenerateOptions } from "./source-enabled";
 
@@ -234,6 +236,8 @@ export function buildGenerateOptionsFromConfig(
   opts: {
     nodes: ParsedNode[];
     proxyProviders?: Record<string, unknown>;
+    /** 出口结果的有效期与时间基准；服务端用部署配置覆盖默认的 24 小时。 */
+    egress?: NodeEgressReadOptions;
   }
 ): GenerateOptions {
   const config = rawConfig;
@@ -280,6 +284,10 @@ export function buildGenerateOptionsFromConfig(
     ruleOrder: normalizeProxyGroupOrder(config.ruleOrder),
   });
 
+  const countryGroups = isRecord(config.countryGroups)
+    ? normalizeCountryGroupsConfig(config.countryGroups)
+    : undefined;
+
   const userConfig: Partial<UserConfig> = {
     ...(enabledGroups ? { enabledGroups } : {}),
     ...(enabledRules ? { enabledRules } : {}),
@@ -295,6 +303,7 @@ export function buildGenerateOptionsFromConfig(
     ...(experimentalCnUseCnRuleSet !== undefined ? { experimentalCnUseCnRuleSet } : {}),
     ...(normalizePort(config.mixedPort) !== undefined ? { mixedPort: normalizePort(config.mixedPort) as number } : {}),
     ...(typeof config.allowLan === "boolean" ? { allowLan: config.allowLan } : {}),
+    ...(countryGroups ? { countryGroups } : {}),
   };
 
   const dialerProxyGroups = normalizeDialerProxyGroups(config.dialerProxyGroups);
@@ -339,5 +348,6 @@ export function buildGenerateOptionsFromConfig(
     ...(proxyGroupNameOverrides ? { proxyGroupNameOverrides } : {}),
     ...(proxyGroupOrder ? { proxyGroupOrder } : {}),
     ...(speedTest ? { speedTest } : {}),
+    ...(opts.egress ? { countryEgress: opts.egress } : {}),
   }, config.sources);
 }

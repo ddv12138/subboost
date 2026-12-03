@@ -27,6 +27,7 @@ import {
   useConfigStore,
   type RuleSetDraft as StoreRuleSetDraft,
 } from "@subboost/ui/store/config-store";
+import { buildCountryGroupNameMap, getRuleTargetContainerId } from "./proxy-group-rule-targets";
 import {
   RULE_EDIT_ACTIONS_CLASS,
   RULE_EDIT_PRIMARY_FIELD_CLASS,
@@ -71,6 +72,9 @@ export function ProxyGroupsAddedRuleSets({
     builtinRuleEdits = {},
     customProxyGroups = [],
     proxyGroupNameOverrides = {},
+    countryGroups,
+    nodes = [],
+    dialerProxyGroups = [],
     toggleProxyGroup,
     addModuleRules,
     updateModuleRule,
@@ -81,14 +85,27 @@ export function ProxyGroupsAddedRuleSets({
   const [editingKey, setEditingKey] = React.useState<string | null>(null);
   const [draft, setDraft] = React.useState<RuleSetDraft | null>(null);
 
+  const countryGroupNames = React.useMemo(
+    () =>
+      buildCountryGroupNameMap({
+        countryGroups,
+        nodes,
+        customProxyGroups,
+        dialerProxyGroups,
+        proxyGroupNameOverrides,
+      }),
+    [countryGroups, customProxyGroups, dialerProxyGroups, nodes, proxyGroupNameOverrides],
+  );
+
   const addedRuleSets = React.useMemo(
     () =>
       collectCustomRoutingRuleSets({
         customRuleSets,
         customProxyGroups,
         proxyGroupNameOverrides,
+        countryGroupNames,
       }),
-    [customProxyGroups, customRuleSets, proxyGroupNameOverrides],
+    [countryGroupNames, customProxyGroups, customRuleSets, proxyGroupNameOverrides],
   );
   const visibleProxyGroupModules = React.useMemo(() => {
     const hidden = new Set(hiddenProxyGroups);
@@ -114,8 +131,12 @@ export function ProxyGroupsAddedRuleSets({
         value: getRuleSetTargetValue({ kind: "custom", id: group.id }),
         label: group.name,
       })),
+      ...Object.entries(countryGroupNames).map(([country, name]) => ({
+        value: getRuleSetTargetValue({ kind: "country", id: country }),
+        label: name,
+      })),
     ],
-    [customProxyGroups, proxyGroupNameOverrides, visibleProxyGroupModules],
+    [countryGroupNames, customProxyGroups, proxyGroupNameOverrides, visibleProxyGroupModules],
   );
 
   const moduleNames = React.useMemo(
@@ -139,7 +160,7 @@ export function ProxyGroupsAddedRuleSets({
   const hasConflict = React.useCallback(
     (
       item: CustomRoutingRuleSetItem,
-      target: { kind: "module" | "custom"; id: string },
+      target: { kind: "module" | "custom" | "country"; id: string },
     ) => {
       if (target.kind === "module") {
         const proxyModule = visibleProxyGroupModules.find(
@@ -174,6 +195,18 @@ export function ProxyGroupsAddedRuleSets({
         return builtinConflict || customConflict;
       }
 
+      if (target.kind === "country") {
+        const countryName = countryGroupNames[target.id];
+        if (!countryName) return false;
+        return customRuleSets.some(
+          (ruleSet) =>
+            ruleSet.id === item.id &&
+            ruleSet.target !== item.target.value &&
+            resolveProxyGroupTargetName(ruleSet.target, { moduleNames, customProxyGroups, countryGroupNames }) ===
+              countryName,
+        );
+      }
+
       const group = customProxyGroups.find((entry) => entry.id === target.id);
       if (!group) return true;
       const targetName = group.name.trim();
@@ -190,6 +223,7 @@ export function ProxyGroupsAddedRuleSets({
     },
     [
       builtinRuleEdits,
+      countryGroupNames,
       customProxyGroups,
       customRuleSets,
       moduleNames,
@@ -209,7 +243,7 @@ export function ProxyGroupsAddedRuleSets({
   };
 
   const removeRuleSet = (item: CustomRoutingRuleSetItem) => {
-    removeModuleRule(item.target.id, item.id);
+    removeModuleRule(getRuleTargetContainerId(item.target), item.id);
     if (editingKey === item.key) cancelEditing();
   };
 
@@ -238,11 +272,11 @@ export function ProxyGroupsAddedRuleSets({
     };
 
     if (item.target.id === target.id && item.target.kind === target.kind) {
-      updateModuleRule(item.target.id, item.id, nextModuleRule);
+      updateModuleRule(getRuleTargetContainerId(target), item.id, nextModuleRule);
     } else {
       if (target.kind === "module" && !enabledProxyGroups.includes(target.id)) toggleProxyGroup(target.id);
-      moveModuleRule(item.target.id, item.id, target);
-      updateModuleRule(target.id, item.id, nextModuleRule);
+      moveModuleRule(getRuleTargetContainerId(item.target), item.id, target);
+      updateModuleRule(getRuleTargetContainerId(target), item.id, nextModuleRule);
     }
 
     cancelEditing();
@@ -398,11 +432,20 @@ export function ProxyGroupsAddedRuleSets({
               )}
               <ArrowRight className="h-3 w-3 shrink-0 text-white/35" />
               <span
-                className="max-w-[11rem] truncate rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-white/70"
-                title={item.target.name}
+                className={
+                  item.target.disabled
+                    ? "max-w-[11rem] truncate rounded border border-red-400/40 bg-red-500/10 px-1.5 py-0.5 text-red-300"
+                    : "max-w-[11rem] truncate rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-white/70"
+                }
+                title={item.target.disabled ? "国家组未启用或已不存在，生成时会拒绝流量" : item.target.name}
               >
                 {item.target.name}
               </span>
+              {item.target.disabled && (
+                <span className="rounded border border-red-400/40 bg-red-500/10 px-1.5 py-0.5 text-red-300">
+                  会被拒绝
+                </span>
+              )}
               <div className="ml-auto flex shrink-0 items-center gap-0.5">
                 <button
                   type="button"

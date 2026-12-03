@@ -12,6 +12,7 @@ import {
   type GeneratedRuleEntry,
 } from "@subboost/core/generator/rules";
 import { useConfigStore } from "@subboost/ui/store/config-store";
+import { computeGeneratedConfigPreview } from "@subboost/ui/store/config-store/generated-yaml";
 import { SectionHeader } from "../section-header";
 
 function clamp(value: number, min: number, max: number): number {
@@ -40,6 +41,7 @@ export function RulesManagementSection({
   isExpanded: boolean;
   onToggle: () => void;
 }) {
+  const state = useConfigStore();
   const {
     enabledProxyGroups,
     customRules,
@@ -50,9 +52,17 @@ export function RulesManagementSection({
     experimentalCnUseCnRuleSet,
     ruleOrder,
     setRuleOrder,
-  } = useConfigStore();
+    customProxyGroups = [],
+  } = state;
   const [orderDrafts, setOrderDrafts] = React.useState<Record<string, string>>({});
   const allRulesMode = hasFullRuleOrderKeys(ruleOrder);
+
+  // 规则管理与 YAML 共用最终生成结果：目标名、可用目标和缺失国家组提示保持一致
+  const generatedPreview = React.useMemo(
+    () => computeGeneratedConfigPreview(state),
+    [state]
+  );
+  const { availablePolicyTargets, countryGroupNames, fallbackPolicyTarget } = generatedPreview;
 
   const entries = React.useMemo(
     () =>
@@ -65,14 +75,20 @@ export function RulesManagementSection({
         cnIpNoResolve,
         experimentalCnUseCnRuleSet,
         ruleOrder,
+        countryGroupNames,
+        availablePolicyTargets,
+        fallbackPolicyTarget,
       }),
     [
+      availablePolicyTargets,
       cnIpNoResolve,
+      countryGroupNames,
       customRuleSets,
       customRules,
       enabledProxyGroups,
       experimentalCnUseCnRuleSet,
       builtinRuleEdits,
+      fallbackPolicyTarget,
       proxyGroupNameOverrides,
       ruleOrder,
     ]
@@ -226,6 +242,15 @@ export function RulesManagementSection({
                           <Badge variant="outline" className="max-w-full border-indigo-300 bg-indigo-50 text-indigo-700">
                             {entry.target}
                           </Badge>
+                          {entry.targetWarning && (
+                            <Badge
+                              variant="outline"
+                              title={entry.targetWarning}
+                              className="max-w-full border-red-400 bg-red-50 text-red-700"
+                            >
+                              会被拒绝
+                            </Badge>
+                          )}
                           {entry.noResolve && (
                             <Badge variant="outline" className="shrink-0 border-amber-300 bg-amber-50 text-amber-700">
                               no-resolve

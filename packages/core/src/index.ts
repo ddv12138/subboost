@@ -3,6 +3,7 @@ export * from "./config/defaults";
 export * from "./json";
 export * from "./node-name-template";
 export * from "./node-identity";
+export * from "./egress";
 export * from "./parser";
 export * from "./templates";
 export * from "./api/pagination";

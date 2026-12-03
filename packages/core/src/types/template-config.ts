@@ -1,5 +1,6 @@
 import type {
   BuiltinRuleEdits,
+  CountryGroupsConfig,
   CustomProxyGroup,
   CustomRule,
   CustomRuleSet,
@@ -33,6 +34,7 @@ export type SubBoostTemplateConfig = {
   builtinRuleEdits?: BuiltinRuleEdits;
   customRules: CustomRule[];
   ruleOrder?: string[];
+  countryGroups?: CountryGroupsConfig;
   cnIpNoResolve?: boolean;
   experimentalCnUseCnRuleSet?: boolean;
   dialerProxyGroups: DialerProxyGroup[];

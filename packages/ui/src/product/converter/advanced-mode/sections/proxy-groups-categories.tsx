@@ -77,6 +77,7 @@ export function ProxyGroupsCategories() {
     setProxyGroupAdvancedModeEnabled,
     updateProxyGroupAdvanced,
     dialerProxyGroups = [],
+    countryGroups,
   } = useConfigStore();
 
   const [expandedCategories, setExpandedCategories] = React.useState<
@@ -277,8 +278,10 @@ export function ProxyGroupsCategories() {
         hiddenProxyGroups,
         customProxyGroups,
         proxyGroupNameOverrides,
+        countryGroups,
+        nodes,
       }),
-    [customProxyGroups, enabledProxyGroups, hiddenProxyGroups, proxyGroupNameOverrides],
+    [countryGroups, customProxyGroups, enabledProxyGroups, hiddenProxyGroups, nodes, proxyGroupNameOverrides],
   );
 
   const getCategoryStats = (category: string) => {
@@ -575,8 +578,8 @@ export function ProxyGroupsCategories() {
                               onMoveRule={(ruleId, target) =>
                                 moveModuleRule(module.id, ruleId, target)
                               }
-                              onMoveManualRule={(ruleId, targetName) =>
-                                updateCustomRule(ruleId, { target: targetName })
+                              onMoveManualRule={(ruleId, target) =>
+                                updateCustomRule(ruleId, { target })
                               }
                               onRemoveManualRule={removeCustomRule}
                               onRestoreRule={(ruleId) =>

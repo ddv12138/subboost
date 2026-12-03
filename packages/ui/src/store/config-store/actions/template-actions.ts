@@ -4,6 +4,7 @@ import { ensureCustomRulesHaveIds } from "@subboost/core/rules/custom-rule-utils
 import { normalizePersistedRuleOrder } from "@subboost/core/generator/rules";
 import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
 import { normalizeRuleModelFromConfig } from "@subboost/core/rules/rule-model";
+import { normalizeCountryGroupsConfig } from "@subboost/core/country-groups";
 import { resolveProxyGroupAdvancedModeEnabled } from "@subboost/core/proxy-group-advanced-mode";
 import type { ConfigActions, SubBoostTemplateConfig } from "../definitions";
 import type { GetState, SetAndGenerateConfig, SetState } from "../store-types";
@@ -159,6 +160,9 @@ export function createTemplateActions(
             typeof config.experimentalCnUseCnRuleSet === "boolean"
               ? config.experimentalCnUseCnRuleSet
               : state.experimentalCnUseCnRuleSet,
+          countryGroups: config.countryGroups
+            ? normalizeCountryGroupsConfig(config.countryGroups)
+            : state.countryGroups,
           dialerProxyGroups: Array.isArray(config.dialerProxyGroups)
             ? config.dialerProxyGroups
             : state.dialerProxyGroups,

@@ -12,7 +12,9 @@ import { DEFAULT_LOAD_BALANCE_STRATEGY, type LoadBalanceStrategy, type ProxyGrou
 import { useConfigStore } from "@subboost/ui/store/config-store";
 import { useProductInteractionAdapter } from "@subboost/ui/product/interactions";
 import {
+  buildCountryGroupRuleTargets,
   buildManualRuleTargets,
+  toStoredRuleTarget,
   listCustomRulesForTarget,
   type ProxyGroupRuleTarget,
 } from "./proxy-group-rule-targets";
@@ -60,6 +62,8 @@ export function ProxyGroupsCustomGroupsPanel({
     moveModuleRule,
     removeModuleRule,
     dialerProxyGroups = [],
+    countryGroups,
+    nodes = [],
   } = useConfigStore();
 
   const [expandedCustomGroups, setExpandedCustomGroups] = React.useState<Set<string>>(new Set());
@@ -106,8 +110,10 @@ export function ProxyGroupsCustomGroupsPanel({
         hiddenProxyGroups,
         customProxyGroups,
         proxyGroupNameOverrides,
+        countryGroups,
+        nodes,
       }),
-    [customProxyGroups, enabledProxyGroups, hiddenProxyGroups, proxyGroupNameOverrides],
+    [countryGroups, customProxyGroups, enabledProxyGroups, hiddenProxyGroups, nodes, proxyGroupNameOverrides],
   );
 
   const ruleSetMoveTargets = React.useMemo<RuleSetMoveTarget[]>(() => {
@@ -123,12 +129,19 @@ export function ProxyGroupsCustomGroupsPanel({
         id: group.id,
         name: group.name,
       })),
+      ...buildCountryGroupRuleTargets({
+        countryGroups,
+        nodes,
+        customProxyGroups,
+        dialerProxyGroups,
+        proxyGroupNameOverrides,
+      }),
     ];
-  }, [customProxyGroups, hiddenProxyGroups, proxyGroupNameOverrides]);
+  }, [countryGroups, customProxyGroups, dialerProxyGroups, hiddenProxyGroups, nodes, proxyGroupNameOverrides]);
 
   const moveManualRule = React.useCallback(
     (item: { rule: { id: string }; index: number }, target: ProxyGroupRuleTarget) => {
-      updateCustomRule(item.rule.id, { target: target.name });
+      updateCustomRule(item.rule.id, { target: toStoredRuleTarget(target) });
     },
     [updateCustomRule],
   );

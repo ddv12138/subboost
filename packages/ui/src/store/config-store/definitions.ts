@@ -1,6 +1,9 @@
 import type { ParsedNode, ParseResult } from "@subboost/core/types/node";
+import type { NodeEgressProbeResult } from "./egress";
+import type { CountryGroupSelectionOptions, CountryGroupSelectionOutcome } from "./country-groups";
 import type {
   BuiltinRuleEdits,
+  CountryGroupsConfig,
   CustomProxyGroup,
   CustomRule,
   CustomRuleSet,
@@ -8,7 +11,12 @@ import type {
   SpeedTestConfig,
   TemplateType,
 } from "@subboost/core/types/config";
-import { DEFAULT_BASE_CONFIG_YAML, DEFAULT_SPEED_TEST_CONFIG, DEFAULT_SUBBOOST_CONFIG } from "@subboost/core/config/defaults";
+import {
+  DEFAULT_BASE_CONFIG_YAML,
+  DEFAULT_COUNTRY_GROUPS_CONFIG,
+  DEFAULT_SPEED_TEST_CONFIG,
+  DEFAULT_SUBBOOST_CONFIG,
+} from "@subboost/core/config/defaults";
 import { getBuiltinTemplateId } from "@subboost/core/templates/builtin";
 import { TEMPLATES } from "@subboost/core/templates";
 import type { DialerProxyGroup, SubBoostTemplateConfig } from "@subboost/core/types/template-config";
@@ -214,6 +222,9 @@ export interface ConfigState {
   // 测速筛选配置
   speedTest: SpeedTestConfig;
 
+  // 国家自动分组设置（默认关闭、空列表；关闭时保留已选国家）
+  countryGroups: CountryGroupsConfig;
+
   // 节点监听端口（用于生成 listeners）
   listenerPorts: Record<string, number>;
 
@@ -277,7 +288,7 @@ export interface ConfigActions {
   moveModuleRule: (
     moduleId: string,
     ruleId: string,
-    target: { kind: "module" | "custom"; id: string }
+    target: { kind: "module" | "custom" | "country"; id: string }
   ) => void;
   restoreModuleRule: (moduleId: string, ruleId: string) => void;
   resetModuleRuleTarget: (moduleId: string, ruleId: string) => void;
@@ -309,6 +320,17 @@ export interface ConfigActions {
   // 测速筛选
   setSpeedTest: (value: Partial<SpeedTestConfig>) => void;
   applyNodeLatencies: (results: Array<{ name: string; latency: number | null }>) => void;
+
+  // 国家自动分组
+  setCountryGroupsEnabled: (enabled: boolean) => void;
+  setCountryGroupCountry: (
+    country: string,
+    selected: boolean,
+    options?: CountryGroupSelectionOptions
+  ) => CountryGroupSelectionOutcome;
+
+  // 节点出口检测（结果只写入编辑器状态，暂不持久化）
+  applyEgressResults: (results: NodeEgressProbeResult[]) => void;
 
   // 生成配置
   generateConfig: () => string;
@@ -369,6 +391,7 @@ export const initialState: ConfigState = {
   cnIpNoResolve: DEFAULT_SUBBOOST_CONFIG.cnIpNoResolve,
   experimentalCnUseCnRuleSet: DEFAULT_SUBBOOST_CONFIG.experimentalCnUseCnRuleSet,
   speedTest: { ...DEFAULT_SPEED_TEST_CONFIG },
+  countryGroups: { ...DEFAULT_COUNTRY_GROUPS_CONFIG, countries: [] },
   listenerPorts: {},
   generatedYaml: "",
   generatedYamlError: null,

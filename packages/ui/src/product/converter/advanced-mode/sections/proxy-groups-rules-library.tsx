@@ -23,6 +23,7 @@ import { RULE_CATEGORIES, type RuleSetInfo } from "@subboost/core/rules/metadata
 import { useConfigStore } from "@subboost/ui/store/config-store";
 import { useProductInteractionAdapter } from "@subboost/ui/product/interactions";
 import { ProxyGroupsAddedRuleSets } from "./proxy-groups-added-rule-sets";
+import { buildCountryGroupRuleTargets, getRuleTargetContainerId } from "./proxy-group-rule-targets";
 import { getRuleDisplayName, useRulesLibrarySearch } from "./proxy-groups-rules-search";
 
 export function ProxyGroupsRulesLibrary() {
@@ -35,6 +36,9 @@ export function ProxyGroupsRulesLibrary() {
     addModuleRules,
     customProxyGroups = [],
     proxyGroupNameOverrides = {},
+    countryGroups,
+    nodes = [],
+    dialerProxyGroups = [],
   } = useConfigStore();
   const interactions = useProductInteractionAdapter();
 
@@ -66,6 +70,17 @@ export function ProxyGroupsRulesLibrary() {
   const activeCustomProxyGroups = React.useMemo(
     () => customProxyGroups.filter((group) => group.enabled !== false),
     [customProxyGroups],
+  );
+  const countryRuleTargets = React.useMemo(
+    () =>
+      buildCountryGroupRuleTargets({
+        countryGroups,
+        nodes,
+        customProxyGroups,
+        dialerProxyGroups,
+        proxyGroupNameOverrides,
+      }),
+    [countryGroups, customProxyGroups, dialerProxyGroups, nodes, proxyGroupNameOverrides],
   );
   const moduleNames = React.useMemo(
     () =>
@@ -424,6 +439,28 @@ export function ProxyGroupsRulesLibrary() {
                       </SelectItem>
                     ))
                   )}
+                  <SelectItem
+                    value="__label_country__"
+                    className="text-xs"
+                    disabled
+                  >
+                    国家组
+                  </SelectItem>
+                  {countryRuleTargets.length === 0 ? (
+                    <SelectItem value="__none_country__" className="text-xs" disabled>
+                      暂无国家组
+                    </SelectItem>
+                  ) : (
+                    countryRuleTargets.map((target) => (
+                      <SelectItem
+                        key={`country:${target.id}`}
+                        value={`country:${target.id}`}
+                        className="text-xs"
+                      >
+                        {target.name}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
               <Button
@@ -448,6 +485,11 @@ export function ProxyGroupsRulesLibrary() {
                       return {
                         kind: "custom" as const,
                         id: raw.slice("custom:".length),
+                      };
+                    if (raw.startsWith("country:"))
+                      return {
+                        kind: "country" as const,
+                        id: raw.slice("country:".length),
                       };
                     return null;
                   };
@@ -492,12 +534,14 @@ export function ProxyGroupsRulesLibrary() {
                   }
 
                   const targetDisplayName =
-                    target.kind === "custom"
-                      ? activeCustomProxyGroups.find((g) => g.id === target.id)
-                          ?.name || ""
-                      : targetModule
-                        ? resolveModuleFullName(targetModule)
-                        : "";
+                    target.kind === "country"
+                      ? countryRuleTargets.find((item) => item.id === target.id)?.name || ""
+                      : target.kind === "custom"
+                        ? activeCustomProxyGroups.find((g) => g.id === target.id)
+                            ?.name || ""
+                        : targetModule
+                          ? resolveModuleFullName(targetModule)
+                          : "";
 
                   const conflicts = selectedRules
                     .map((r) => ({
@@ -529,9 +573,14 @@ export function ProxyGroupsRulesLibrary() {
                   let skippedExistingCount = 0;
                   let skippedInvalidCount = 0;
 
-                  if (target.kind === "custom") {
-                    const group = activeCustomProxyGroups.find((g) => g.id === target.id);
-                    if (!group) return;
+                  if (target.kind === "custom" || target.kind === "country") {
+                    const containerId = getRuleTargetContainerId(target);
+                    if (target.kind === "custom") {
+                      const group = activeCustomProxyGroups.find((g) => g.id === target.id);
+                      if (!group) return;
+                    } else if (!countryRuleTargets.some((item) => item.id === target.id)) {
+                      return;
+                    }
                     const existing = new Set(customRuleSets.map((r) => r.id));
                     const rulesToAdd = selectedRules
                       .filter((r) => !existing.has(r.id))
@@ -549,7 +598,7 @@ export function ProxyGroupsRulesLibrary() {
                     skippedExistingCount =
                       selectedRules.length - rulesToAdd.length;
                     if (rulesToAdd.length > 0) {
-                      addModuleRules(group.id, rulesToAdd);
+                      addModuleRules(containerId, rulesToAdd);
                       addedCount = rulesToAdd.length;
                     }
                   } else {

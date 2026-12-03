@@ -5,6 +5,7 @@ export interface NodeContentKeyOptions {
   ignorePort?: boolean;
   ignoreSni?: boolean;
   ignoreServername?: boolean;
+  ignoreDialerProxy?: boolean;
 }
 
 export function stableJsonStringify(value: unknown): string {
@@ -39,6 +40,7 @@ export function buildNodeContentKey(
       if (opts?.ignorePort && key === "port") return false;
       if (opts?.ignoreSni && key === "sni") return false;
       if (opts?.ignoreServername && key === "servername") return false;
+      if (opts?.ignoreDialerProxy && (key === "dialer-proxy" || key === "dialer_proxy")) return false;
       return true;
     })
   );

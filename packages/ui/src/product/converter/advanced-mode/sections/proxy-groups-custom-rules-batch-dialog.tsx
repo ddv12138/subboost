@@ -34,9 +34,12 @@ function getStatusTextClass(item: CustomRuleBatchImportPreviewItem): string {
   return "text-red-700";
 }
 
-function ruleTargetToText(target: CustomRule["target"]): string {
-  if (typeof target === "string") return target;
-  return `${target.kind}:${target.id}`;
+function ruleTargetToText(
+  target: CustomRule["target"],
+  targetLabels?: Record<string, string>
+): string {
+  if (typeof target === "string") return targetLabels?.[target] ?? target;
+  return "country" in target ? target.country : `${target.kind}:${target.id}`;
 }
 
 export function ProxyGroupsCustomRulesBatchDialog({
@@ -46,6 +49,7 @@ export function ProxyGroupsCustomRulesBatchDialog({
   defaultTarget,
   defaultNoResolve,
   targetOptions,
+  targetLabels,
   existingRules,
   onImport,
 }: {
@@ -55,6 +59,8 @@ export function ProxyGroupsCustomRulesBatchDialog({
   defaultTarget: string;
   defaultNoResolve: boolean;
   targetOptions: string[];
+  /** 目标选项的显示名，用于预览里把 `country:<code>` 还原成组名。 */
+  targetLabels?: Record<string, string>;
   existingRules: CustomRule[];
   onImport: (rules: CustomRule[]) => void;
 }) {
@@ -224,9 +230,9 @@ export function ProxyGroupsCustomRulesBatchDialog({
                         <ArrowRight className="h-3 w-3 shrink-0 text-neutral-400" />
                         <span
                           className="max-w-[11rem] truncate rounded border border-neutral-200 bg-neutral-50 px-1.5 py-0.5 text-neutral-700"
-                          title={ruleTargetToText(item.rule.target)}
+                          title={ruleTargetToText(item.rule.target, targetLabels)}
                         >
-                          {ruleTargetToText(item.rule.target)}
+                          {ruleTargetToText(item.rule.target, targetLabels)}
                         </span>
                       </div>
                     ) : (

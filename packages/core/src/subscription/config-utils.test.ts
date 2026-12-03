@@ -3,6 +3,7 @@ import {
   buildGenerateOptionsFromConfig,
   getEffectiveTestOptions,
 } from "./config-utils";
+import { generateClashConfig } from "@subboost/core/generator";
 import type { ParsedNode } from "@subboost/core/types/node";
 
 function node(patch: Partial<ParsedNode> = {}): ParsedNode {
@@ -778,5 +779,88 @@ describe("subscription config utils", () => {
     ]);
     expect(options.proxyGroupNameOverrides).toEqual({ cn: "China" });
     expect(options.proxyGroupOrder).toEqual(["cn", "cn"]);
+  });
+
+  it("carries country group settings into generate options", () => {
+    const enabled = buildGenerateOptionsFromConfig(
+      { countryGroups: { enabled: true, countries: ["US", "other", "jp", "jp", 1] } },
+      { nodes: [node()] }
+    );
+    expect(enabled.userConfig?.countryGroups).toEqual({ enabled: true, countries: ["us", "jp"] });
+
+    // 功能关闭时保留已保存的国家列表，重新开启后可恢复
+    const disabled = buildGenerateOptionsFromConfig(
+      { countryGroups: { enabled: false, countries: ["jp"] } },
+      { nodes: [node()] }
+    );
+    expect(disabled.userConfig?.countryGroups).toEqual({ enabled: false, countries: ["jp"] });
+
+    const missing = buildGenerateOptionsFromConfig({}, { nodes: [node()] });
+    expect(missing.userConfig?.countryGroups).toBeUndefined();
+  });
+});
+
+describe("subscription config country groups", () => {
+  function countryNode(name: string, country: string): ParsedNode {
+    return node({ name, _meta: { egress: { status: "ok", country, checkedAt: 1_000 } } } as never);
+  }
+
+  it("keeps country settings and country rule targets when converting stored config", () => {
+    const options = buildGenerateOptionsFromConfig(
+      {
+        enabledGroups: ["select", "auto", "final"],
+        countryGroups: { enabled: true, countries: [" jp ", "jp", "other"] },
+        customRules: [
+          { type: "DOMAIN-SUFFIX", value: "netflix.com", target: { kind: "country", country: "JP" } },
+        ],
+      },
+      { nodes: [countryNode("JP 01", "jp")] }
+    );
+
+    expect(options.userConfig?.countryGroups).toEqual({ enabled: true, countries: ["jp"] });
+    expect(options.userConfig?.customRules?.[0]?.target).toEqual({ kind: "country", country: "jp" });
+  });
+
+  it("generates the country group name for the converted rule target", () => {
+    const options = buildGenerateOptionsFromConfig(
+      {
+        enabledGroups: ["select", "auto", "final"],
+        countryGroups: { enabled: true, countries: ["jp"] },
+        customRules: [
+          { type: "DOMAIN-SUFFIX", value: "netflix.com", target: { kind: "country", country: "jp" } },
+        ],
+      },
+      { nodes: [countryNode("JP 01", "jp")] }
+    );
+    const config = generateClashConfig(options);
+
+    expect(config.rules).toContain("DOMAIN-SUFFIX,netflix.com,🇯🇵 日本自动");
+  });
+
+  it("drops a rule whose country code is invalid instead of pointing it at another group", () => {
+    const options = buildGenerateOptionsFromConfig(
+      {
+        enabledGroups: ["select", "auto", "final"],
+        customRules: [
+          { type: "DOMAIN-SUFFIX", value: "bad.example.com", target: { kind: "country", country: "xx" } },
+          { type: "DOMAIN-SUFFIX", value: "ok.example.com", target: "DIRECT" },
+        ],
+      },
+      { nodes: [countryNode("JP 01", "jp")] }
+    );
+
+    expect(options.userConfig?.customRules?.map((rule) => rule.value)).toEqual(["ok.example.com"]);
+  });
+
+  it("passes the deployment egress settings into the generator", () => {
+    const options = buildGenerateOptionsFromConfig(
+      { countryGroups: { enabled: true, countries: ["jp"] } },
+      {
+        nodes: [countryNode("JP 01", "jp")],
+        egress: { now: 1000, ttlMs: 48 * 60 * 60 * 1000 },
+      }
+    );
+
+    expect(options.countryEgress).toEqual({ now: 1000, ttlMs: 48 * 60 * 60 * 1000 });
   });
 });

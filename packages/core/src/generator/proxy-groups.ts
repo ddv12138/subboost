@@ -7,6 +7,8 @@ import type { ParsedNode } from "@subboost/core/types/node";
 import { DEFAULT_LOAD_BALANCE_STRATEGY } from "@subboost/core/types/config";
 import type {
   BuiltinRuleEdits,
+  CountryGroupCountry,
+  CountryGroupsConfig,
   CustomProxyGroup,
   CustomRuleSet,
   LoadBalanceStrategy,
@@ -17,6 +19,13 @@ import type {
 } from "@subboost/core/types/config";
 import { resolveProxyGroupMembers } from "@subboost/core/proxy-group-advanced";
 import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
+import {
+  normalizeCountryGroupsConfig,
+  readNodeEgressCountry,
+  resolveCountryGroupNames,
+  type NodeEgressReadOptions,
+} from "@subboost/core/country-groups";
+import type { CountryGroupCountry as CountryGroupCountryCode } from "@subboost/core/types/config";
 
 import { PROXY_GROUP_MODULES, type ProxyGroupModule, type ProxyGroupRule } from "./proxy-group-modules";
 import {
@@ -59,12 +68,20 @@ export interface GenerateOptions {
   customRuleSets?: CustomRuleSet[];
   proxyGroupAdvanced?: Record<string, ProxyGroupAdvancedConfig>;
   builtinRuleEdits?: BuiltinRuleEdits;
+  // 国家自动分组：已选国家会各自生成一个自动测速组
+  countryGroups?: CountryGroupsConfig;
   // 国内服务 GeoIP 规则是否使用 no-resolve（默认 true；关闭可提升命中率但可能造成 DNS 泄露）
   cnIpNoResolve?: boolean;
   // 实验性：为“国内服务”额外启用 cn（geosite/cn.mrs），并将其规则后置（放到 global 之后）
   experimentalCnUseCnRuleSet?: boolean;
   proxyGroupNameOverrides?: Record<string, string>;
   ruleOrder?: string[];
+  // 「国家代码 → 组名」映射；由调用方传入时与规则目标解析共用同一份结果
+  countryGroupNames?: Record<string, string>;
+  // 中转组名：国家组命名时同样需要避开，否则规则可能指向错误的分组
+  dialerGroupNames?: string[];
+  // 读取节点出口结果时的有效期与连接身份判断
+  countryEgress?: NodeEgressReadOptions;
 }
 
 export { isSubscriptionInfoNodeName };
@@ -95,6 +112,41 @@ function customTargetIsDisabled(
     return Boolean(name) && disabled.some((group) => group.name.trim() === name);
   }
   return false;
+}
+
+function buildCountryGroupReservedNames(options: {
+  nodeNames: readonly string[];
+  moduleNames?: Record<string, string>;
+  customProxyGroups?: CustomProxyGroup[];
+  dialerGroupNames?: readonly string[];
+}): string[] {
+  return [
+    ...options.nodeNames,
+    ...Object.values(options.moduleNames ?? {}),
+    ...(options.customProxyGroups ?? [])
+      .map((group) => (typeof group.name === "string" ? group.name.trim() : ""))
+      .filter(Boolean),
+    ...(options.dialerGroupNames ?? []),
+  ];
+}
+
+/**
+ * 计算「国家代码 → 生成组名」映射。
+ *
+ * 代理组生成与规则目标解析必须用同一份结果：组名带冲突序号时，规则仍能指向正确的国家组。
+ */
+export function resolveCountryGroupNameRecordForGeneration(options: {
+  nodeNames: readonly string[];
+  moduleNames?: Record<string, string>;
+  customProxyGroups?: CustomProxyGroup[];
+  dialerGroupNames?: readonly string[];
+  countryGroups?: CountryGroupsConfig;
+}): Record<string, string> {
+  const settings = normalizeCountryGroupsConfig(options.countryGroups);
+  if (!settings.enabled) return {};
+  return Object.fromEntries(
+    resolveCountryGroupNames(settings.countries, buildCountryGroupReservedNames(options))
+  );
 }
 
 /**
@@ -140,6 +192,10 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
     customProxyGroups = [],
     proxyGroupAdvanced = {},
     proxyGroupNameOverrides,
+    countryGroups,
+    countryGroupNames: providedCountryGroupNames,
+    dialerGroupNames = [],
+    countryEgress,
   } = options;
   const activeCustomProxyGroups = getEnabledCustomProxyGroups(customProxyGroups);
   const providerUse = proxyProviderNames.length > 0 ? { use: proxyProviderNames } : {};
@@ -168,6 +224,35 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
     .filter(isIncludedInGroupMembers)
     .map((group) => (typeof group.name === "string" ? group.name.trim() : ""))
     .filter(Boolean);
+
+  // 国家组：成员按国家代码绑定，显示名只在命名冲突时才变化
+  const countryGroupSettings = normalizeCountryGroupsConfig(countryGroups);
+  const selectedCountries = countryGroupSettings.enabled ? countryGroupSettings.countries : [];
+  const countryGroupNames = new Map<CountryGroupCountryCode, string>(
+    providedCountryGroupNames
+      ? (Object.entries(providedCountryGroupNames) as Array<[CountryGroupCountryCode, string]>)
+      : resolveCountryGroupNames(selectedCountries, buildCountryGroupReservedNames({
+          nodeNames,
+          moduleNames,
+          customProxyGroups: activeCustomProxyGroups,
+        }))
+  );
+  const countryGroupNameRecord: Record<string, string> = Object.fromEntries(countryGroupNames);
+  const countryGroupNameList = [...countryGroupNames.values()];
+  const countryGroupMembers = new Map<CountryGroupCountry, string[]>();
+  for (const country of selectedCountries) {
+    countryGroupMembers.set(country, []);
+  }
+  // 没有勾选国家时不做任何出口判定：生成在编辑器里会反复执行，避免无谓的身份键计算
+  if (selectedCountries.length > 0) {
+    for (const node of nodes) {
+      // 信息节点不参与任何测速组
+      if (isSubscriptionInfoNodeName(node.name)) continue;
+      const country = readNodeEgressCountry(node, countryEgress);
+      if (!country) continue;
+      countryGroupMembers.get(country)?.push(node.name);
+    }
+  }
   const policyTargets = (...targets: unknown[]) => {
     const out: string[] = [];
     const seen = new Set<string>();
@@ -181,6 +266,7 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
   const fallbackTargets = (...targets: unknown[]) => policyTargets(...targets, "DIRECT", "REJECT");
   const selectTarget = enabledModuleTarget("select");
   const autoTarget = enabledModuleTarget("auto");
+  // 国家组默认只加入「节点选择」；其它模块组仍默认指向「节点选择」，需要时可在高级成员设置里手动添加
   const moduleBaseProxies = selectTarget
     ? fallbackTargets(
         selectTarget,
@@ -203,6 +289,7 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
     "REJECT",
     autoTarget,
     selectTarget,
+    ...countryGroupNameList,
     ...filteredNodeNames,
     ...PROXY_GROUP_MODULES.filter((module) => enabledSet.has(module.id)).map((module) => moduleNames[module.id]),
     ...customGroupNames,
@@ -219,6 +306,7 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
       nodes,
       moduleNames,
       customProxyGroups: activeCustomProxyGroups,
+      countryGroupNames: countryGroupNameRecord,
       advanced,
       self,
     }).proxyNames;
@@ -250,6 +338,7 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
         if (module.id === "select") {
           const defaultProxies = fallbackTargets(
             autoTarget,
+            ...countryGroupNameList,
             "DIRECT",
             "REJECT",
             ...nodeNames
@@ -471,6 +560,25 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
     for (const customGroup of inlineCustomProxyGroups) {
       groups.push(createCustomProxyGroup(customGroup));
     }
+  }
+
+  // 国家组：有成员时生成自动测速组；无成员时保留组名并只含 REJECT，避免流量被改道到其它国家
+  const generatedCountryGroups: ProxyGroup[] = [];
+  for (const [country, name] of countryGroupNames) {
+    const members = countryGroupMembers.get(country) ?? [];
+    generatedCountryGroups.push(
+      members.length > 0
+        ? createGeneratedProxyGroup(name, "url-test", members, undefined, {})
+        : { name, type: "select", proxies: ["REJECT"] }
+    );
+  }
+
+  if (generatedCountryGroups.length > 0) {
+    const autoIndex = autoTarget ? groups.findIndex((group) => group.name === autoTarget) : -1;
+    const selectIndex = selectTarget ? groups.findIndex((group) => group.name === selectTarget) : -1;
+    const anchor = autoIndex >= 0 ? autoIndex : selectIndex;
+    const insertAt = anchor >= 0 ? anchor + 1 : 0;
+    groups.splice(insertAt, 0, ...generatedCountryGroups);
   }
 
   return groups;

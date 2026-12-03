@@ -2,6 +2,7 @@ import type { ParsedNode } from "@subboost/core/types/node";
 import { formatNodeNameFromTemplate } from "@subboost/core/node-name-template";
 import type { ConfigActions } from "../definitions";
 import { makeUniqueName } from "../definitions";
+import { toEgressObservation } from "../egress";
 import type { GetState, SetAndGenerateConfig, SetState } from "../store-types";
 
 type NodeActions = Pick<
@@ -17,6 +18,7 @@ type NodeActions = Pick<
   | "setListenerPort"
   | "bulkSetListenerPorts"
   | "applyNodeLatencies"
+  | "applyEgressResults"
 >;
 
 export function createNodeActions(
@@ -480,6 +482,25 @@ export function createNodeActions(
           } as unknown as typeof node;
         });
         return { nodes: updatedNodes };
+      });
+    },
+
+    applyEgressResults: (results) => {
+      setAndGenerateConfig((state) => {
+        const resultByName = new Map(results.map((result) => [result.name, result]));
+        let changed = false;
+        const updatedNodes = state.nodes.map((node) => {
+          const result = resultByName.get(node.name);
+          if (!result) return node;
+          changed = true;
+          const record = node as unknown as Record<string, unknown>;
+          const existingMeta = (record._meta as Record<string, unknown> | undefined) ?? {};
+          return {
+            ...record,
+            _meta: { ...existingMeta, egress: toEgressObservation(result) },
+          } as unknown as ParsedNode;
+        });
+        return changed ? { nodes: updatedNodes } : state;
       });
     },
   };

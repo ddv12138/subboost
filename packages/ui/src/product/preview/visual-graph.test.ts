@@ -6,6 +6,9 @@ const mocks = vi.hoisted(() => ({
   captures: {} as Record<string, any>,
   store: {} as Record<string, any>,
   generatedProxyGroups: [] as any[],
+  previewNodes: [] as any[],
+  previewCountryGroupNames: {} as Record<string, string>,
+  previewError: null as string | null,
   customRuleSets: [] as any[],
   effectiveRules: [] as any[],
 }));
@@ -90,7 +93,16 @@ vi.mock("@subboost/core/generator/proxy-groups", () => ({
 	    },
 	    { id: "ad", name: "🛑 广告拦截", emoji: "🛑", groupType: "select", category: "other" },
 	  ],
-  generateProxyGroups: vi.fn(() => mocks.generatedProxyGroups),
+}));
+vi.mock("@subboost/ui/store/config-store/generated-yaml", () => ({
+  computeGeneratedConfigPreview: vi.fn(() => ({
+    outputNodes: mocks.previewNodes,
+    proxyGroups: mocks.generatedProxyGroups,
+    availablePolicyTargets: [],
+    fallbackPolicyTarget: "",
+    countryGroupNames: mocks.previewCountryGroupNames,
+    error: mocks.previewError,
+  })),
 }));
 vi.mock("@subboost/core/generator/module-rules", () => ({
   getModuleRuleOrderKey: (moduleId: string, ruleId: string) => `module:${moduleId}:${ruleId}`,
@@ -148,12 +160,16 @@ describe("VisualGraph", () => {
     effectMock.refCurrent = null;
     effectMock.cleanup = undefined;
     mocks.captures = { protocolBadges: [] };
+    mocks.previewNodes = nodes;
+    mocks.previewCountryGroupNames = {};
+    mocks.previewError = null;
     mocks.generatedProxyGroups = [
       { name: "🚀 节点选择", type: "select", proxies: ["DIRECT"] },
       { name: "⚡ 自动选择", type: "url-test", proxies: ["🇭🇰 Alpha"] },
       { name: "🧩 Custom", type: "load-balance", strategy: "round-robin", proxies: ["Beta"] },
       { name: "🧩 Filtered", type: "select", proxies: ["Gamma"] },
       { name: "External", type: "fallback", proxies: ["REJECT"] },
+      { name: "Relay", type: "select", proxies: ["Beta"] },
     ];
     mocks.customRuleSets = [{ id: "rs1" }];
     mocks.effectiveRules = [{ id: "r1", name: "Rule One", behavior: "domain" }];
@@ -174,12 +190,23 @@ describe("VisualGraph", () => {
     };
   });
 
-  it("renders empty state when there are no nodes", () => {
+  it("renders empty state when there are no nodes and no generated groups", () => {
     mocks.store.nodes = [];
+    mocks.previewNodes = [];
+    mocks.generatedProxyGroups = [];
     const { html } = renderGraph();
 
     expect(html).toContain("添加节点后显示可视化关系图");
     expect(mocks.captures.proxyGroupsPreview).toBeUndefined();
+  });
+
+  it("renders the generated groups even when only proxy-providers sources provide nodes", () => {
+    mocks.store.nodes = [];
+    mocks.previewNodes = [];
+    const { html } = renderGraph();
+
+    expect(html).not.toContain("添加节点后显示可视化关系图");
+    expect(mocks.captures.proxyGroupsPreview?.displayGroups.map((group: any) => group.id)).toContain("module:select");
   });
 
   it("builds display groups, node previews, custom rules, and drag callbacks", () => {
@@ -268,7 +295,15 @@ describe("VisualGraph", () => {
   it("falls back to generated order and truncates long node lists", () => {
     mocks.store.proxyGroupOrder = [];
     mocks.store.dialerProxyGroups = [{ id: "d2", name: "Disabled", enabled: false }];
+    mocks.generatedProxyGroups = [
+      { name: "🚀 节点选择", type: "select", proxies: ["DIRECT"] },
+      { name: "⚡ 自动选择", type: "url-test", proxies: ["🇭🇰 Alpha"] },
+      { name: "🧩 Custom", type: "load-balance", strategy: "round-robin", proxies: ["Beta"] },
+      { name: "🧩 Filtered", type: "select", proxies: ["Gamma"] },
+      { name: "External", type: "fallback", proxies: ["REJECT"] },
+    ];
     mocks.store.nodes = Array.from({ length: 52 }, (_, index) => ({ name: `Node ${index}`, type: index % 2 === 0 ? "vmess" : "hysteria2" }));
+    mocks.previewNodes = mocks.store.nodes;
     const { html } = renderGraph({ 3: 0 });
 
     expect(mocks.captures.proxyGroupsPreview.displayGroups.map((group: any) => group.id)).toEqual([
@@ -340,11 +375,13 @@ describe("VisualGraph", () => {
       { name: null, type: "select", proxies: [] },
       { name: "Emoji Filter", type: "select", proxies: [] },
       { name: "Plain Custom", type: "fallback", strategy: "consistent-hashing", proxies: [] },
+      { name: "Broken Dialer", type: "select", proxies: [] },
     ];
     mocks.store.nodes = [
       { name: "AnyTLS", type: "anytls" },
       { name: "Mystery", type: "unknown" },
     ];
+    mocks.previewNodes = mocks.store.nodes;
     mocks.store.dialerProxyGroups = [
       { id: "d3", name: "Broken Dialer", enabled: true, relayNodes: "bad", targetNodes: "bad", type: "select" },
     ];
@@ -369,6 +406,36 @@ describe("VisualGraph", () => {
     expect(mocks.captures.protocolBadges.map((props: any) => props.type)).toEqual(["anytls", "unknown"]);
     expect(html).toContain("bg-teal-400");
     expect(html).toContain("bg-gray-400");
+  });
+
+  it("uses final generated nodes and country group membership for display", () => {
+    mocks.store.nodes = [
+      { name: "Editor Only", type: "ss" },
+      { name: "US 01", type: "ss" },
+      { name: "JP 01", type: "vless" },
+    ];
+    mocks.previewNodes = [{ name: "US 01", type: "ss" }];
+    mocks.previewCountryGroupNames = { us: "🇺🇸 美国自动", jp: "🇯🇵 日本自动" };
+    mocks.generatedProxyGroups = [
+      { name: "🇺🇸 美国自动", type: "url-test", proxies: ["US 01"] },
+      { name: "🇯🇵 日本自动", type: "select", proxies: ["REJECT"] },
+    ];
+
+    const { html } = renderGraph();
+
+    expect(mocks.captures.protocolBadges.map((props: any) => props.type)).toEqual(["ss"]);
+    expect(html).toContain("共 1 个");
+    expect(html).not.toContain("Editor Only");
+    const groups = mocks.captures.proxyGroupsPreview.displayGroups;
+    expect(groups.find((group: any) => group.id === "country:us")).toMatchObject({
+      name: "🇺🇸 美国自动",
+      emoji: "🇺🇸",
+      country: { code: "us", memberCount: 1, empty: false },
+    });
+    expect(groups.find((group: any) => group.id === "country:jp")).toMatchObject({
+      name: "🇯🇵 日本自动",
+      country: { code: "jp", memberCount: 0, empty: true },
+    });
   });
 
   it("merges built-in rule edits moved from another module and skips invalid edit records", () => {

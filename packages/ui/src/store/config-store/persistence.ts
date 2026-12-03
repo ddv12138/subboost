@@ -1,5 +1,6 @@
 import type { ConfigState } from "./definitions";
 import { safeParseJsonObject } from "@subboost/core/json";
+import { normalizeCountryGroupsConfig } from "@subboost/core/country-groups";
 import { getConfigDraftStorageNameForUser } from "./draft-storage";
 
 export {
@@ -73,6 +74,9 @@ export function normalizePersistedConfigState(
     cnIpNoResolve: typeof state.cnIpNoResolve === "boolean" ? state.cnIpNoResolve : true,
     experimentalCnUseCnRuleSet:
       typeof state.experimentalCnUseCnRuleSet === "boolean" ? state.experimentalCnUseCnRuleSet : true,
+    ...(isRecord(state.countryGroups)
+      ? { countryGroups: normalizeCountryGroupsConfig(state.countryGroups) }
+      : {}),
     ...speedTestState,
   } as Partial<ConfigState>;
 }
@@ -91,6 +95,7 @@ export function partializeConfigState(state: ConfigState): Partial<ConfigState> 
     proxyGroupAdvancedModeEnabled: state.proxyGroupAdvancedModeEnabled,
     cnIpNoResolve: state.cnIpNoResolve,
     experimentalCnUseCnRuleSet: state.experimentalCnUseCnRuleSet,
+    countryGroups: state.countryGroups,
     speedTest: state.speedTest,
   };
 }

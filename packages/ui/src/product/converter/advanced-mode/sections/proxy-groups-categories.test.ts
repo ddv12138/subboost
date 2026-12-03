@@ -84,7 +84,8 @@ vi.mock("@subboost/ui/components/ui/input", () => ({
   },
 }));
 vi.mock("@subboost/ui/components/ui/toaster", () => ({ toast: mocks.toast }));
-vi.mock("@subboost/core/generator/proxy-groups", () => ({
+vi.mock("@subboost/core/generator/proxy-groups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@subboost/core/generator/proxy-groups")>()),
   CATEGORY_INFO: {
     core: { name: "核心", order: 1 },
     service: { name: "服务", order: 1.5 },
@@ -112,6 +113,10 @@ vi.mock("@subboost/core/proxy-group-name", () => ({
 vi.mock("@subboost/ui/store/config-store", () => ({ useConfigStore: () => mocks.store }));
 vi.mock("./proxy-group-rule-targets", () => ({
   buildManualRuleTargets: vi.fn(() => [{ name: "Auto" }]),
+  buildCountryGroupRuleTargets: vi.fn(() => []),
+  buildCountryGroupNameMap: vi.fn(() => ({})),
+  toStoredRuleTarget: (target: { name?: string }) => target.name,
+  getRuleTargetContainerId: (target: { id?: string }) => target.id,
   listCustomRulesForTarget: (_rules: any[], target: string) =>
     target === "Auto Override" ? [{ rule: { id: "manual-1" }, index: 0 }] : [],
 }));

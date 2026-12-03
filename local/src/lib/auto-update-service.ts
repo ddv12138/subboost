@@ -28,6 +28,10 @@ import {
   type SubscriptionRow,
 } from "./subscription-service";
 import { LOCAL_AUTO_UPDATE_MIN_SECONDS } from "./auto-update-policy";
+import {
+  isEgressDetectionEnabled,
+  scheduleSubscriptionEgressDetection,
+} from "./egress-detection-service";
 
 type AutoUpdateSubscriptionRow = SubscriptionRow & {
   owner: {
@@ -154,6 +158,10 @@ async function completeSuccess(params: {
     cacheExpiresAt: buildSubscriptionCacheExpiry(cachedAt),
     ...(decision.nextAutoUpdateState.shouldDisableAutoUpdate ? { autoUpdateInterval: null } : {}),
   });
+
+  if (isEgressDetectionEnabled(params.prepared.config)) {
+    void scheduleSubscriptionEgressDetection(params.subscription.id);
+  }
 
   console.info("[local-subscription-cron] updated", {
     subscriptionId: params.subscription.id,

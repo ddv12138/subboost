@@ -20,13 +20,13 @@ import type {
   ProxyGroupRuleTargetKind,
 } from "./proxy-group-rule-targets";
 
-export type RuleSetMoveTarget = ProxyGroupRuleTarget & { kind: "module" | "custom" };
+export type RuleSetMoveTarget = ProxyGroupRuleTarget & { kind: "module" | "custom" | "country" };
 export type ProxyGroupRuleRowState = "active" | "moved" | "removed";
 
 type RuleSource = "preset" | "custom" | "manual" | "experimental";
 
 export function isRuleSetMoveTarget(target: ProxyGroupRuleTarget): target is RuleSetMoveTarget {
-  return target.kind === "module" || target.kind === "custom";
+  return target.kind === "module" || target.kind === "custom" || target.kind === "country";
 }
 
 type ProxyGroupRuleRowProps = {
@@ -41,11 +41,13 @@ type ProxyGroupRuleRowProps = {
 const targetKindLabels: Record<ProxyGroupRuleTargetKind, string> = {
   module: "内置组",
   custom: "自定义组",
+  country: "国家组",
 };
 
 const emptyTargetLabels: Record<ProxyGroupRuleTargetKind, string> = {
   module: "暂无内置组",
   custom: "暂无自定义组",
+  country: "暂无国家组",
 };
 
 export function ProxyGroupRuleRow({
@@ -179,7 +181,7 @@ export function ProxyGroupManualRuleRow({
             title="移动规则"
             ariaLabel={`移动 ${rule.value} 规则`}
             targets={targets}
-            kinds={["module", "custom"]}
+            kinds={["module", "custom", "country"]}
             currentTarget={{ name: currentTargetName }}
             onMove={(target) => onMove(item, target)}
           />

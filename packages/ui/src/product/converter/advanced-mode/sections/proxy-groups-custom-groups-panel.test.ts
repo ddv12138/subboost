@@ -64,10 +64,11 @@ vi.mock("@subboost/ui/components/ui/input", () => ({
   },
 }));
 vi.mock("@subboost/ui/components/ui/toaster", () => ({ toast: mocks.toast }));
-vi.mock("@subboost/core/generator/proxy-groups", () => ({
+vi.mock("@subboost/core/generator/proxy-groups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@subboost/core/generator/proxy-groups")>()),
   PROXY_GROUP_MODULES: [
-    { id: "auto", name: "Auto" },
-    { id: "fallback", name: "Fallback" },
+    { id: "auto", name: "Auto", rules: [] },
+    { id: "fallback", name: "Fallback", rules: [] },
   ],
 }));
 vi.mock("@subboost/core/proxy-group-name", () => ({
@@ -93,6 +94,10 @@ vi.mock("@subboost/ui/store/config-store", () => {
 vi.mock("@subboost/ui/product/interactions", () => ({ useProductInteractionAdapter: () => mocks.interactions }));
 vi.mock("./proxy-group-rule-targets", () => ({
   buildManualRuleTargets: vi.fn(() => [{ name: "Auto" }]),
+  buildCountryGroupRuleTargets: vi.fn(() => []),
+  buildCountryGroupNameMap: vi.fn(() => ({})),
+  toStoredRuleTarget: (target: { name?: string }) => target.name,
+  getRuleTargetContainerId: (target: { id?: string }) => target.id,
   listCustomRulesForTarget: (_rules: any[], target: string) =>
     target === "🧩 Custom" ? [{ rule: { id: "manual-1" }, index: 0 }] : [],
 }));

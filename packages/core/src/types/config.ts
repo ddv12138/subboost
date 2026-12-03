@@ -169,6 +169,9 @@ export interface UserConfig {
   // 测速筛选
   speedTest?: SpeedTestConfig;
 
+  // 国家自动分组（默认关闭、空列表）
+  countryGroups?: CountryGroupsConfig;
+
   // 代理组设置
   enabledGroups: string[];
   autoSelectStrategy: "url-test" | "fallback" | "load-balance";
@@ -220,9 +223,25 @@ export type NodeRegion =
   | "au"
   | "other";
 
+/**
+ * 国家组可选的出口国家：沿用现有地区预设，`other` 不允许作为国家组。
+ */
+export type CountryGroupCountry = Exclude<NodeRegion, "other">;
+
+export interface CountryGroupsConfig {
+  enabled: boolean;
+  countries: CountryGroupCountry[];
+}
+
+/**
+ * 规则目标引用：内置组、自定义组，以及按国家代码保存的国家组。
+ *
+ * 国家组只在生成时解析为当时的组名，显示名变化或加序号都不会影响已有规则。
+ */
 export type ProxyGroupTargetRef =
   | { kind: "module"; id: string }
-  | { kind: "custom"; id: string };
+  | { kind: "custom"; id: string }
+  | { kind: "country"; country: CountryGroupCountry };
 
 export type ProxyGroupRuleTarget = ProxyGroupTargetRef | string;
 
@@ -230,6 +249,7 @@ export type ProxyGroupMemberRef =
   | { kind: "node"; name: string }
   | { kind: "module"; id: string }
   | { kind: "custom"; id: string }
+  | { kind: "country"; country: CountryGroupCountry }
   | { kind: "direct" }
   | { kind: "reject" };
 

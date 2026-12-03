@@ -9,11 +9,16 @@ import { Input } from "@subboost/ui/components/ui/input";
 import { Switch } from "@subboost/ui/components/ui/switch";
 import { toast } from "@subboost/ui/components/ui/toaster";
 import { DEFAULT_NODE_NAME_TEMPLATE } from "@subboost/core/node-name-template";
+import type { NodeMeta, ParsedNode } from "@subboost/core/types/node";
 import { useConfigStore, type SubscriptionSource } from "@subboost/ui/store/config-store";
+import { describeEgressStatus } from "@subboost/ui/store/config-store/egress";
 import { useProductInteractionAdapter } from "@subboost/ui/product/interactions";
 import { SectionHeader } from "../section-header";
 import { NodeManagementBulkEditDialog } from "./node-management/bulk-edit-dialog";
 import { NodeManagementNodeList } from "./node-management/node-list";
+import { NodeEgressChip, NodeEgressDetail, NodeEgressProbeControls } from "./node-management/egress-display";
+import { useEgressProbe } from "./node-management/use-egress-probe";
+import { GeoIpAttribution } from "./geoip-attribution";
 
 const NODE_SOURCE_IDS_KEY = "_sourceIds";
 const ORIGIN_NAME_KEY = "_originName";
@@ -59,6 +64,8 @@ export function NodeManagementSection({
     listenerPorts,
     setListenerPort,
     bulkSetListenerPorts,
+    dialerProxyGroups,
+    applyEgressResults,
   } = useConfigStore();
 
   const deletedMarkedNodes = React.useMemo(() => {
@@ -102,6 +109,37 @@ export function NodeManagementSection({
   const [listenerPortDrafts, setListenerPortDrafts] = React.useState<Record<string, string>>({});
   const [listenerPortErrors, setListenerPortErrors] = React.useState<Record<string, string>>({});
   const [orderDrafts, setOrderDrafts] = React.useState<Record<string, string>>({});
+
+  const egressProbe = useEgressProbe({
+    nodes,
+    sources,
+    dialerProxyGroups,
+    applyResults: applyEgressResults,
+  });
+  const egressRunningNames = React.useMemo(
+    () => new Set(egressProbe.runningNames),
+    [egressProbe.runningNames]
+  );
+  const egressSkipReasonByName = React.useMemo(
+    () => new Map(egressProbe.skipped.map((item) => [item.node.name, item.reason])),
+    [egressProbe.skipped]
+  );
+  const egressNow = Date.now();
+
+  const buildEgressModel = (node: ParsedNode) => {
+    const skipReason = egressSkipReasonByName.get(node.name);
+    const running = egressRunningNames.has(node.name);
+    return {
+      view: describeEgressStatus({
+        egress: (node as unknown as { _meta?: NodeMeta })._meta?.egress,
+        now: egressNow,
+        checking: running,
+      }),
+      running,
+      unprobeableReason: skipReason,
+      onRecheck: skipReason ? undefined : () => void egressProbe.recheckNode(node),
+    };
+  };
 
   const hasConfiguredListenerPorts = React.useMemo(
     () => Object.values(listenerPorts).some((port) => Number.isInteger(port) && port >= 1 && port <= 65535),
@@ -429,6 +467,16 @@ export function NodeManagementSection({
 
       {isExpanded && (
         <div className="mt-2 pl-6">
+          <NodeEgressProbeControls
+            running={egressProbe.running}
+            progress={egressProbe.progress}
+            lastRunAt={egressProbe.lastRunAt}
+            error={egressProbe.error}
+            skippedCount={egressProbe.skipped.length}
+            disabled={egressProbe.probeableCount === 0}
+            onRecheckAll={() => void egressProbe.recheckAll()}
+          />
+          <GeoIpAttribution className="pb-2 pr-2" />
           <div className="flex items-center gap-2 pb-2 pr-2">
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/30" />
@@ -505,6 +553,8 @@ export function NodeManagementSection({
             isListenerPortVisible={isListenerPortVisible}
             removeNode={removeNode}
             restoreDeletedNode={restoreDeletedNode}
+            renderNodeEgress={(node) => <NodeEgressChip model={buildEgressModel(node)} />}
+            renderNodeEgressDetail={(node) => <NodeEgressDetail model={buildEgressModel(node)} />}
           />
         </div>
       )}

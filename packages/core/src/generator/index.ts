@@ -11,12 +11,14 @@ import {
   generateProxyGroups,
   generateRules,
   generateRuleProviders,
+  resolveCountryGroupNameRecordForGeneration,
   PROXY_GROUP_MODULES,
   isSubscriptionInfoNodeName,
 } from "./proxy-groups";
 import { 
   generateDialerProxyGroups, 
-  applyDialerProxy 
+  applyDialerProxy,
+  sanitizeDialerProxyGroups,
 } from "./chain";
 import { DEFAULT_DNS_CONFIG } from "./dns";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
@@ -36,6 +38,12 @@ import type { DialerProxyGroup } from "@subboost/core/types/template-config";
 import { collectDnsPolicyEntries, configToYaml } from "./yaml";
 import { isMihomoSupportedProxyNode, normalizeMihomoVlessForGeneration } from "../mihomo/proxy-sanitizer";
 import { filterNodesByLatency } from "../node-speed-filter";
+import {
+  getCountryGroupNodeNames,
+  normalizeCountryGroupsConfig,
+  type NodeEgressReadOptions,
+} from "@subboost/core/country-groups";
+import { buildEgressIdentityKey } from "@subboost/core/egress/identity";
 import { chooseFallbackPolicyTarget, withBuiltinPolicyTargets } from "./policy-targets";
 
 export interface GenerateOptions {
@@ -51,6 +59,27 @@ export interface GenerateOptions {
   proxyGroupNameOverrides?: Record<string, string>;
   proxyGroupOrder?: string[];
   speedTest?: SpeedTestConfig;
+  /**
+   * 读取节点出口结果时的有效期与连接身份判断。
+   *
+   * 未指定 `now` 时使用当前时间；`resolveIdentityKey` 缺省由生成器根据本次节点与中转组计算。
+   */
+  countryEgress?: NodeEgressReadOptions;
+}
+
+/**
+ * 生成配置的完整结果，供 YAML、可视化预览和分组成员面板共用。
+ *
+ * `config` 是最终写入订阅的内容，`outputNodes` / `proxyGroups` 与其中的
+ * `proxies` / `proxy-groups` 完全一致，避免预览重新计算节点或代理组导致成员不一致。
+ */
+export interface GenerateConfigResult {
+  config: ClashConfig;
+  outputNodes: ParsedNode[];
+  proxyGroups: ProxyGroup[];
+  availablePolicyTargets: string[];
+  fallbackPolicyTarget: string;
+  countryGroupNames: Record<string, string>;
 }
 
 type BaseConfig = Record<string, unknown>;
@@ -178,7 +207,7 @@ function ensureUniqueProxyNames(nodes: ParsedNode[]): ParsedNode[] {
 /**
  * 生成完整的 Clash 配置
  */
-export function generateClashConfig(options: GenerateOptions): ClashConfig {
+export function generateClashConfigResult(options: GenerateOptions): GenerateConfigResult {
   const {
     nodes,
     proxyProviders,
@@ -251,45 +280,23 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
 
   const speedTest = options.speedTest;
   const speedTestEnabled = speedTest?.enabled ?? false;
-  const filteredNodes = speedTestEnabled
-    ? filterNodesByLatency(uniqueNodes, speedTest!.maxOutputNodes)
-    : uniqueNodes;
-
-  // 中转代理组依赖节点名称；订阅更新/重命名后可能出现“引用了不存在的节点”。
-  // 在生成阶段做一次清理，避免输出到 Clash 后出现无效 proxies 引用。
-  const sanitizeDialerProxyGroups = (
-    groups: DialerProxyGroup[],
-    availableNodeNames: Set<string>,
-    availableGroupNames: Set<string>
-  ): DialerProxyGroup[] => {
-    const builtinRelays = new Set<string>(["DIRECT"]);
-    const normalizeList = (list: string[]) => {
-      const out: string[] = [];
-      const seen = new Set<string>();
-      for (const raw of list) {
-        const name = typeof raw === "string" ? raw.trim() : "";
-        if (!name) continue;
-        if (seen.has(name)) continue;
-        seen.add(name);
-        out.push(name);
-      }
-      return out;
-    };
-
-    return groups.map((g) => {
-      const relayNodes = normalizeList(g.relayNodes).filter(
-        (n) => builtinRelays.has(n) || availableNodeNames.has(n) || availableGroupNames.has(n)
-      );
-      const targetNodes = normalizeList(g.targetNodes).filter((n) => availableNodeNames.has(n));
-
-      // 若中转节点为空，则该组无法工作：同时清空目标节点，避免 dialer-proxy 指向一个不存在的组。
-      if (relayNodes.length === 0) {
-        return { ...g, relayNodes: [], targetNodes: [] };
-      }
-
-      return { ...g, relayNodes, targetNodes };
-    });
+  // 国家组需要覆盖本国节点：在全局测速截断之前计算国家归属，超出最快 N 个也保留。
+  // 过期或连接身份已变化的结果不算已确认，避免沿用旧出口把节点分到错误国家。
+  const countryGroups = normalizeCountryGroupsConfig(config.countryGroups);
+  const countryEgress: NodeEgressReadOptions = {
+    ...(options.countryEgress ?? {}),
+    resolveIdentityKey:
+      options.countryEgress?.resolveIdentityKey ??
+      ((node) => buildEgressIdentityKey(node, { nodes, dialerProxyGroups })),
   };
+  const countryGroupKeepNodeNames = countryGroups.enabled
+    ? getCountryGroupNodeNames(uniqueNodes, countryGroups.countries, countryEgress)
+    : undefined;
+  const filteredNodes = speedTestEnabled
+    ? filterNodesByLatency(uniqueNodes, speedTest!.maxOutputNodes, {
+        keepNodeNames: countryGroupKeepNodeNames,
+      })
+    : uniqueNodes;
 
   const nodeNameSet = new Set(filteredNodes.map((n) => n.name));
   const activeCustomProxyGroups = customProxyGroups.filter((g) => g && g.enabled !== false);
@@ -355,6 +362,20 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     proxyProviderNames
   ) as unknown as ProxyGroup[];
 
+  // 国家组名称：代理组与规则目标共用同一份映射，组名带冲突序号时规则仍指向正确的国家组
+  const countryGroupNameRecord = resolveCountryGroupNameRecordForGeneration({
+    nodeNames: outputNodes.map((node) => node.name),
+    moduleNames: Object.fromEntries(
+      PROXY_GROUP_MODULES.map((mod) => [
+        mod.id,
+        resolveProxyGroupModuleName(mod, proxyGroupNameOverrides?.[mod.id]),
+      ])
+    ),
+    customProxyGroups: activeCustomProxyGroups,
+    dialerGroupNames: sanitizedDialerProxyGroups.map((group) => group.name.trim()).filter(Boolean),
+    countryGroups,
+  });
+
   // 生成选项
   const generateOpts = {
     nodes: outputNodes,
@@ -367,6 +388,10 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     customRuleSets,
     proxyGroupAdvanced,
     builtinRuleEdits,
+    countryGroups,
+    countryGroupNames: countryGroupNameRecord,
+    dialerGroupNames: sanitizedDialerProxyGroups.map((group) => group.name.trim()).filter(Boolean),
+    countryEgress,
     cnIpNoResolve: config.cnIpNoResolve,
     experimentalCnUseCnRuleSet: config.experimentalCnUseCnRuleSet,
     proxyGroupNameOverrides,
@@ -529,7 +554,21 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     }),
   };
 
-  return clashConfig as unknown as ClashConfig;
+  return {
+    config: clashConfig as unknown as ClashConfig,
+    outputNodes,
+    proxyGroups,
+    availablePolicyTargets,
+    fallbackPolicyTarget,
+    countryGroupNames: countryGroupNameRecord,
+  };
+}
+
+/**
+ * 生成完整的 Clash 配置。
+ */
+export function generateClashConfig(options: GenerateOptions): ClashConfig {
+  return generateClashConfigResult(options).config;
 }
 
 /**

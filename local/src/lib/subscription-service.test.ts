@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   importSourceUrlDirect: vi.fn(),
   fetchSourceUserInfoHeadersDirect: vi.fn(),
   getAppUrl: vi.fn(),
+  isEgressDetectionEnabled: vi.fn(),
+  scheduleSubscriptionEgressDetection: vi.fn(),
   prisma: {
     subscription: {
       findMany: vi.fn(),
@@ -92,6 +94,11 @@ vi.mock("./prisma", () => ({
   prisma: mocks.prisma,
 }));
 
+vi.mock("./egress-detection-service", () => ({
+  isEgressDetectionEnabled: mocks.isEgressDetectionEnabled,
+  scheduleSubscriptionEgressDetection: mocks.scheduleSubscriptionEgressDetection,
+}));
+
 vi.mock("./source-import", () => ({
   importSourceUrlDirect: mocks.importSourceUrlDirect,
   fetchSourceUserInfoHeadersDirect: mocks.fetchSourceUserInfoHeadersDirect,
@@ -147,6 +154,11 @@ describe("local subscription service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getAppUrl.mockReturnValue("http://127.0.0.1:3001");
+    mocks.isEgressDetectionEnabled.mockImplementation(
+      (config: Record<string, unknown>) =>
+        Boolean((config.countryGroups as { enabled?: boolean } | undefined)?.enabled)
+    );
+    mocks.scheduleSubscriptionEgressDetection.mockResolvedValue(null);
     mocks.prepareRefreshCacheResult.mockReturnValue({ ok: true, nodeCount: 1 });
     mocks.refreshNodeSnapshot.mockResolvedValue({
       nodes: [node("Fresh")],
@@ -389,6 +401,99 @@ describe("local subscription service", () => {
     });
   });
 
+  it("starts background egress detection after saving country group settings or nodes", async () => {
+    await createSubscription("owner-1", {
+      name: "Country groups",
+      nodes: [node("Tokyo")],
+      config: { countryGroups: { enabled: true, countries: ["jp"] } },
+    });
+    expect(mocks.scheduleSubscriptionEgressDetection).toHaveBeenCalledWith("sub-1");
+
+    mocks.scheduleSubscriptionEgressDetection.mockClear();
+    await createSubscription("owner-1", {
+      name: "Enabled urls only",
+      urls: ["https://example.com/sub"],
+      config: { countryGroups: { enabled: true, countries: ["jp"] } },
+    });
+    expect(mocks.scheduleSubscriptionEgressDetection).toHaveBeenCalledWith("sub-1");
+
+    mocks.scheduleSubscriptionEgressDetection.mockClear();
+    await createSubscription("owner-1", {
+      name: "Disabled",
+      nodes: [node("Tokyo")],
+      config: { countryGroups: { enabled: false, countries: ["jp"] } },
+    });
+    expect(mocks.scheduleSubscriptionEgressDetection).not.toHaveBeenCalled();
+
+    await updateSubscription("owner-1", "sub-1", {
+      nodes: [node("Osaka")],
+      config: { countryGroups: { enabled: true, countries: ["jp"] } },
+    });
+    expect(mocks.scheduleSubscriptionEgressDetection).toHaveBeenCalledWith("sub-1");
+
+    mocks.scheduleSubscriptionEgressDetection.mockClear();
+    await updateSubscription("owner-1", "sub-1", { name: "Renamed only" });
+    expect(mocks.scheduleSubscriptionEgressDetection).not.toHaveBeenCalled();
+  });
+
+  it("rejects removing a country that a saved rule still targets", async () => {
+    mocks.prisma.subscription.findFirst.mockResolvedValue(
+      row({
+        encryptedConfig: JSON.stringify({
+          countryGroups: { enabled: true, countries: ["jp", "us"] },
+          customRules: [{ id: "rule-1", type: "DOMAIN-SUFFIX", value: "netflix.com", target: { kind: "country", country: "jp" } }],
+        }),
+      })
+    );
+
+    await expect(
+      updateSubscription("owner-1", "sub-1", {
+        config: {
+          countryGroups: { enabled: true, countries: ["us"] },
+          customRules: [{ id: "rule-1", type: "DOMAIN-SUFFIX", value: "netflix.com", target: { kind: "country", country: "jp" } }],
+        },
+      })
+    ).rejects.toThrow(/日本/);
+    expect(mocks.prisma.subscription.update).not.toHaveBeenCalled();
+  });
+
+  it("allows removing a country no rule references", async () => {
+    mocks.prisma.subscription.findFirst.mockResolvedValue(
+      row({
+        encryptedConfig: JSON.stringify({
+          countryGroups: { enabled: true, countries: ["jp", "us"] },
+          customRules: [{ id: "rule-1", type: "DOMAIN-SUFFIX", value: "netflix.com", target: "🚀 节点选择" }],
+        }),
+      })
+    );
+
+    await updateSubscription("owner-1", "sub-1", {
+      config: {
+        countryGroups: { enabled: true, countries: ["us"] },
+        customRules: [{ id: "rule-1", type: "DOMAIN-SUFFIX", value: "netflix.com", target: "🚀 节点选择" }],
+      },
+    });
+
+    expect(mocks.prisma.subscription.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          encryptedConfig: expect.stringContaining('"countries":["us"]'),
+        }),
+      })
+    );
+  });
+
+  it("starts background egress detection after a refresh without waiting for it", async () => {
+    mocks.isEgressDetectionEnabled.mockReturnValue(true);
+    mocks.scheduleSubscriptionEgressDetection.mockReturnValue(new Promise(() => undefined));
+
+    await expect(refreshSubscription("owner-1", "sub-1")).resolves.toEqual({
+      ok: true,
+      body: { ok: true, nodeCount: 1 },
+    });
+    expect(mocks.scheduleSubscriptionEgressDetection).toHaveBeenCalledWith("sub-1");
+  });
+
   it("builds fetch callbacks for refresh source imports", async () => {
     const callbacks = buildSubscriptionFetchCallbacks();
 
@@ -474,7 +579,12 @@ describe("local subscription service", () => {
     });
     expect(mocks.buildGenerateOptionsFromConfig).toHaveBeenCalledWith(
       expect.objectContaining({ sources: expect.any(Array) }),
-      expect.objectContaining({ nodes: [expect.objectContaining({ name: "Node" })], proxyProviders: null })
+      expect.objectContaining({
+        nodes: [expect.objectContaining({ name: "Node" })],
+        proxyProviders: null,
+        // 生成时按部署配置的有效期判断出口结果，默认 24 小时
+        egress: { now: expect.any(Number), ttlMs: 24 * 60 * 60 * 1000 },
+      })
     );
     expect(mocks.prisma.subscription.update).toHaveBeenCalledWith({
       where: { id: "sub-1" },

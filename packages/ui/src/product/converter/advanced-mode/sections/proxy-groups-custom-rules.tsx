@@ -14,7 +14,7 @@ import {
 import { Switch } from "@subboost/ui/components/ui/switch";
 import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
-import { resolveProxyGroupTargetName } from "@subboost/core/proxy-group-targets";
+import { isMissingCountryGroupTarget } from "@subboost/core/proxy-group-targets";
 import {
   createCustomRuleId,
   CUSTOM_RULE_TYPES,
@@ -26,6 +26,15 @@ import {
   type ProductRuleKind,
 } from "@subboost/ui/product/interactions";
 import { ProxyGroupsCustomRulesBatchDialog } from "./proxy-groups-custom-rules-batch-dialog";
+import {
+  buildCountryGroupNameMap,
+  buildManualRuleTargets,
+  buildRuleTargetChoices,
+  describeRuleTarget,
+  getRuleTargetSelectValue,
+  parseRuleTargetValue,
+  type RuleTargetChoice,
+} from "./proxy-group-rule-targets";
 import {
   RULE_ADD_ROW_FRAME_CLASS,
   RULE_EDIT_ACTIONS_CLASS,
@@ -82,10 +91,27 @@ function isIpCidrRuleType(type: CustomRule["type"]): boolean {
   return type === "IP-CIDR" || type === "IP-CIDR6";
 }
 
-function getTargetOptions(enabledGroupNames: string[], selected?: string) {
-  const options = ["DIRECT", "REJECT", ...enabledGroupNames];
-  if (selected && !options.includes(selected)) options.push(selected);
-  return Array.from(new Set(options));
+const BASE_TARGET_CHOICES: RuleTargetChoice[] = [
+  { value: "DIRECT", label: "DIRECT", kind: "module" },
+  { value: "REJECT", label: "REJECT", kind: "module" },
+];
+
+/**
+ * 目标下拉项：开关组来自 DIRECT/REJECT 与已启用分组，国家组用国家代码编码，
+ * 已有规则的目标即使当前不可用也保留可见。
+ */
+function getTargetChoices(choices: RuleTargetChoice[], selected?: string) {
+  const list = [...BASE_TARGET_CHOICES, ...choices];
+  const values = new Set(list.map((choice) => choice.value));
+  if (selected && !values.has(selected)) {
+    list.push({ value: selected, label: selected, kind: "module" });
+  }
+  const seen = new Set<string>();
+  return list.filter((choice) => {
+    if (seen.has(choice.value)) return false;
+    seen.add(choice.value);
+    return true;
+  });
 }
 
 export function ProxyGroupsCustomRules() {
@@ -98,6 +124,9 @@ export function ProxyGroupsCustomRules() {
     enabledProxyGroups,
     customProxyGroups,
     proxyGroupNameOverrides,
+    countryGroups,
+    nodes = [],
+    dialerProxyGroups = [],
   } = useConfigStore();
 
   const [newRuleType, setNewRuleType] =
@@ -111,24 +140,6 @@ export function ProxyGroupsCustomRules() {
     React.useState<CustomRule | null>(null);
   const interactions = useProductInteractionAdapter();
 
-  const enabledGroupNames = React.useMemo(() => {
-    const names: string[] = [];
-    for (const m of PROXY_GROUP_MODULES) {
-      if (!enabledProxyGroups.includes(m.id)) continue;
-      names.push(
-        resolveProxyGroupModuleName(m, proxyGroupNameOverrides?.[m.id]),
-      );
-    }
-    for (const g of customProxyGroups) {
-      names.push(g.name);
-    }
-    return names;
-  }, [
-    customProxyGroups,
-    enabledProxyGroups,
-    proxyGroupNameOverrides,
-  ]);
-
   const moduleNames = React.useMemo(
     () =>
       Object.fromEntries(
@@ -140,22 +151,54 @@ export function ProxyGroupsCustomRules() {
     [proxyGroupNameOverrides],
   );
 
+  // 国家组目标按国家代码保存，名称取自当前生成结果
+  const countryGroupNames = React.useMemo(
+    () =>
+      buildCountryGroupNameMap({
+        countryGroups,
+        nodes,
+        customProxyGroups,
+        dialerProxyGroups,
+        proxyGroupNameOverrides,
+      }),
+    [countryGroups, customProxyGroups, dialerProxyGroups, nodes, proxyGroupNameOverrides],
+  );
+
+  const targetChoices = React.useMemo(
+    () =>
+      buildRuleTargetChoices(
+        buildManualRuleTargets({
+          enabledProxyGroups,
+          customProxyGroups,
+          proxyGroupNameOverrides,
+          countryGroups,
+          nodes,
+        })
+      ),
+    [countryGroups, customProxyGroups, enabledProxyGroups, nodes, proxyGroupNameOverrides],
+  );
+
   const resolveTargetName = React.useCallback(
     (target: CustomRule["target"]) =>
-      resolveProxyGroupTargetName(target, {
+      describeRuleTarget(target, {
         moduleNames,
         customProxyGroups,
+        countryGroupNames,
       }),
-    [customProxyGroups, moduleNames],
+    [countryGroupNames, customProxyGroups, moduleNames],
   );
 
   const targetOptions = React.useMemo(
-    () => getTargetOptions(enabledGroupNames),
-    [enabledGroupNames],
+    () => getTargetChoices(targetChoices),
+    [targetChoices],
   );
   const batchTargetOptions = React.useMemo(
-    () => getTargetOptions(enabledGroupNames, newRuleTarget),
-    [enabledGroupNames, newRuleTarget],
+    () => getTargetChoices(targetChoices, newRuleTarget),
+    [newRuleTarget, targetChoices],
+  );
+  const batchTargetLabels = React.useMemo(
+    () => Object.fromEntries(batchTargetOptions.map((choice) => [choice.value, choice.label])),
+    [batchTargetOptions]
   );
 
   React.useEffect(() => {
@@ -173,7 +216,7 @@ export function ProxyGroupsCustomRules() {
       id: createCustomRuleId(),
       type: newRuleType,
       value,
-      target: newRuleTarget,
+      target: parseRuleTargetValue(newRuleTarget),
       noResolve: newRuleNoResolve,
     });
     interactions.ruleAdded?.({
@@ -194,7 +237,12 @@ export function ProxyGroupsCustomRules() {
     setEditingRuleId(rule.id);
     setEditingRuleDraft({
       ...rule,
-      target: resolveTargetName(rule.target),
+      // 编辑时保留目标绑定：国家组保持国家代码，避免保存后退化成显示名
+      target: getRuleTargetSelectValue(rule.target, {
+        moduleNames,
+        customProxyGroups,
+        countryGroupNames,
+      }),
       noResolve: Boolean(rule.noResolve),
     });
   };
@@ -212,7 +260,7 @@ export function ProxyGroupsCustomRules() {
     updateCustomRule(editingRuleId, {
       type: editingRuleDraft.type,
       value,
-      target: editingRuleDraft.target,
+      target: parseRuleTargetValue(String(editingRuleDraft.target)),
       noResolve: Boolean(editingRuleDraft.noResolve),
     });
     cancelEditingRule();
@@ -242,9 +290,14 @@ export function ProxyGroupsCustomRules() {
         defaultType={newRuleType}
         defaultTarget={newRuleTarget}
         defaultNoResolve={newRuleNoResolve}
-        targetOptions={batchTargetOptions}
+        targetOptions={batchTargetOptions.map((choice) => choice.value)}
+        targetLabels={batchTargetLabels}
         existingRules={customRules}
-        onImport={addCustomRules}
+        onImport={(rules) =>
+          addCustomRules(
+            rules.map((rule) => ({ ...rule, target: parseRuleTargetValue(String(rule.target)) }))
+          )
+        }
       />
 
       <div className={RULE_ADD_ROW_FRAME_CLASS}>
@@ -284,9 +337,9 @@ export function ProxyGroupsCustomRules() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {targetOptions.map((target) => (
-                  <SelectItem key={target} value={target} className="text-xs">
-                    {target}
+                {targetOptions.map((choice) => (
+                  <SelectItem key={choice.value} value={choice.value} className="text-xs">
+                    {choice.label}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -326,9 +379,9 @@ export function ProxyGroupsCustomRules() {
             const isEditing = editingRuleId === rule.id && editingRuleDraft;
 
             if (isEditing) {
-              const editTargetOptions = getTargetOptions(
-                enabledGroupNames,
-                resolveTargetName(editingRuleDraft.target),
+              const editTargetOptions = getTargetChoices(
+                targetChoices,
+                String(editingRuleDraft.target),
               );
 
               return (
@@ -381,7 +434,7 @@ export function ProxyGroupsCustomRules() {
                     </div>
                     <div className={RULE_EDIT_TRAILING_CONTROLS_CLASS}>
                       <Select
-                        value={resolveTargetName(editingRuleDraft.target)}
+                        value={String(editingRuleDraft.target)}
                         onValueChange={(target) =>
                           setEditingRuleDraft((prev) =>
                             prev ? { ...prev, target } : prev,
@@ -394,13 +447,13 @@ export function ProxyGroupsCustomRules() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {editTargetOptions.map((target) => (
+                          {editTargetOptions.map((choice) => (
                             <SelectItem
-                              key={target}
-                              value={target}
+                              key={choice.value}
+                              value={choice.value}
                               className="text-xs"
                             >
-                              {target}
+                              {choice.label}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -460,6 +513,7 @@ export function ProxyGroupsCustomRules() {
               );
             }
             const ruleTargetName = resolveTargetName(rule.target);
+            const targetMissing = isMissingCountryGroupTarget(rule.target, countryGroupNames);
 
             return (
               <div
@@ -485,11 +539,20 @@ export function ProxyGroupsCustomRules() {
                 )}
                 <ArrowRight className="h-3 w-3 shrink-0 text-white/35" />
                 <span
-                  className="max-w-[11rem] truncate rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-white/70"
-                  title={ruleTargetName}
+                  className={
+                    targetMissing
+                      ? "max-w-[11rem] truncate rounded border border-red-400/40 bg-red-500/10 px-1.5 py-0.5 text-red-300"
+                      : "max-w-[11rem] truncate rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-white/70"
+                  }
+                  title={targetMissing ? `${ruleTargetName}：国家组未启用或已不存在，生成时会拒绝流量` : ruleTargetName}
                 >
                   {ruleTargetName}
                 </span>
+                {targetMissing && (
+                  <span className="rounded border border-red-400/40 bg-red-500/10 px-1.5 py-0.5 text-red-300">
+                    会被拒绝
+                  </span>
+                )}
                 <div className="ml-auto flex shrink-0 items-center gap-0.5">
                   <button
                     type="button"
