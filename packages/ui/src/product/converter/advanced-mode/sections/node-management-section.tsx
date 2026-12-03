@@ -18,6 +18,7 @@ import { NodeManagementBulkEditDialog } from "./node-management/bulk-edit-dialog
 import { NodeManagementNodeList } from "./node-management/node-list";
 import { NodeEgressChip, NodeEgressDetail, NodeEgressProbeControls } from "./node-management/egress-display";
 import { useEgressProbe } from "./node-management/use-egress-probe";
+import { GeoIpAttribution } from "./geoip-attribution";
 
 const NODE_SOURCE_IDS_KEY = "_sourceIds";
 const ORIGIN_NAME_KEY = "_originName";
@@ -475,6 +476,7 @@ export function NodeManagementSection({
             disabled={egressProbe.probeableCount === 0}
             onRecheckAll={() => void egressProbe.recheckAll()}
           />
+          <GeoIpAttribution className="pb-2 pr-2" />
           <div className="flex items-center gap-2 pb-2 pr-2">
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/30" />

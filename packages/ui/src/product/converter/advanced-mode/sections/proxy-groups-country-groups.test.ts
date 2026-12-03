@@ -137,6 +137,13 @@ describe("country group settings", () => {
     expect(mocks.buttons.filter((props) => props["data-country"])).toHaveLength(11);
   });
 
+  it("credits DB-IP Lite wherever GeoIP country results are shown", () => {
+    const html = render();
+
+    expect(html).toContain("https://db-ip.com");
+    expect(html).toContain("CC BY 4.0");
+  });
+
   it("reflects the saved switch and selection", () => {
     mocks.store = makeStore({ countryGroups: { enabled: true, countries: ["jp", "us"] } });
     render();

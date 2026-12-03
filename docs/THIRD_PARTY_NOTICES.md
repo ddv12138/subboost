@@ -39,6 +39,9 @@ directory.
 - DB-IP Lite: https://db-ip.com (CC BY 4.0)
 - MMDB reader: the `maxmind` npm package (MIT), which wraps `mmdb-lib` (MIT)
 
+The attribution link is shown in the country group panel and in the node management egress area,
+and repeated in the README, so the CC BY 4.0 requirement is visible where the results are used.
+
 ## Compatibility Research
 
 Parser compatibility fixtures and notes may reference external open-source

@@ -177,6 +177,7 @@ describe("node management egress wiring", () => {
     );
 
     expect(html).toContain("批量编辑");
+    expect(html).toContain("https://db-ip.com");
     expect(mocks.captures.input.disabled).toBe(false);
 
     let finish: (value: unknown) => void = () => {};
