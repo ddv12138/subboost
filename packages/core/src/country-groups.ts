@@ -11,7 +11,7 @@ import type {
   CountryGroupCountry,
   CountryGroupsConfig,
 } from "./types/config";
-import type { ParsedNode } from "./types/node";
+import type { EgressObservation, NodeMeta, ParsedNode } from "./types/node";
 
 export interface CountryGroupPreset {
   id: CountryGroupCountry;
@@ -91,43 +91,27 @@ export function resolveCountryGroupNames(
 }
 
 /**
- * 出口观测的窄接口。
+ * 读取节点的出口观测结果。
  *
- * 完整形状由「出口状态模型与检测编排」提供；这里只读取生成需要的出口国家与状态，
- * 避免与公共 NodeMeta 定义冲突。待该形状落地后可直接替换为正式类型。
+ * 观测只在订阅快照中存在（`_meta.egress`），不会写入最终 YAML；国家组只依赖这里的结果，
+ * 不复用按节点名称关键词匹配的地区筛选。
  */
-interface NodeEgressObservationLike {
-  country?: unknown;
-  status?: unknown;
-}
-
-const UNCONFIRMED_EGRESS_STATUSES = new Set([
-  "pending",
-  "probing",
-  "failed",
-  "failure",
-  "error",
-  "unknown",
-  "expired",
-  "stale",
-]);
-
-function readEgressObservation(node: ParsedNode): NodeEgressObservationLike | null {
-  const meta = (node as unknown as { _meta?: { egress?: unknown } })._meta;
+function readEgressObservation(node: ParsedNode): EgressObservation | null {
+  const meta = (node as unknown as { _meta?: NodeMeta })._meta;
   const egress = meta?.egress;
-  if (!egress || typeof egress !== "object" || Array.isArray(egress)) return null;
-  return egress as NodeEgressObservationLike;
+  if (!egress || typeof egress !== "object") return null;
+  return egress;
 }
 
 /**
- * 读取节点已确认的出口国家；未检测、检测失败、已过期或不在 11 个国家内时返回 null。
+ * 读取节点已确认的出口国家。
+ *
+ * 结果已过期（`unknown`）或国家不在 11 个国家内时返回 null；未过期的旧结果在重测失败（`failed`）
+ * 仍继续用于分组，避免偶发网络抖动让节点从国家组消失。
  */
 export function readNodeEgressCountry(node: ParsedNode): CountryGroupCountry | null {
   const egress = readEgressObservation(node);
-  if (!egress) return null;
-  if (typeof egress.status === "string" && UNCONFIRMED_EGRESS_STATUSES.has(egress.status.trim().toLowerCase())) {
-    return null;
-  }
+  if (!egress || egress.status === "unknown") return null;
   if (typeof egress.country !== "string") return null;
   const country = egress.country.trim().toLowerCase();
   return isCountryGroupCountry(country) ? country : null;

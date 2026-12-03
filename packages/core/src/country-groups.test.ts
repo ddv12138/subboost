@@ -51,10 +51,12 @@ describe("country group settings", () => {
   });
 
   it("only reads confirmed egress countries", () => {
-    expect(readNodeEgressCountry(nodeWithEgress("OK", { country: "US", status: "success" }))).toBe("us");
-    expect(readNodeEgressCountry(nodeWithEgress("Expired", { country: "us", status: "expired" }))).toBeNull();
-    expect(readNodeEgressCountry(nodeWithEgress("Unknown", { status: "unknown" }))).toBeNull();
-    expect(readNodeEgressCountry(nodeWithEgress("Other", { country: "other", status: "success" }))).toBeNull();
+    expect(readNodeEgressCountry(nodeWithEgress("OK", { country: "US", status: "ok" }))).toBe("us");
+    // 未过期的旧结果在重测失败时继续用于分组
+    expect(readNodeEgressCountry(nodeWithEgress("Flaky", { country: "us", status: "failed" }))).toBe("us");
+    expect(readNodeEgressCountry(nodeWithEgress("Expired", { status: "unknown" }))).toBeNull();
+    expect(readNodeEgressCountry(nodeWithEgress("Other", { country: "other", status: "ok" }))).toBeNull();
+    expect(readNodeEgressCountry(nodeWithEgress("Failed", { status: "failed" }))).toBeNull();
     expect(readNodeEgressCountry(nodeWithEgress("Missing", null))).toBeNull();
   });
 });

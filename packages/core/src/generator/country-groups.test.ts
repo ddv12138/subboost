@@ -25,11 +25,11 @@ function withLatency(node: ParsedNode, latency: number): ParsedNode {
 }
 
 function usNode(name: string): ParsedNode {
-  return withEgress(ssNode(name), { country: "us", status: "success" });
+  return withEgress(ssNode(name), { country: "us", status: "ok" });
 }
 
 function jpNode(name: string): ParsedNode {
-  return withEgress(ssNode(name), { country: "jp", status: "success" });
+  return withEgress(ssNode(name), { country: "jp", status: "ok" });
 }
 
 function customGroup(id: string, name: string): CustomProxyGroup {
@@ -50,7 +50,7 @@ describe("country group generator", () => {
       nodes: [
         usNode("US 01"),
         jpNode("JP 01"),
-        withEgress(ssNode("HK 01"), { country: "hk", status: "success" }),
+        withEgress(ssNode("HK 01"), { country: "hk", status: "ok" }),
       ],
       countryGroups: { enabled: true, countries: ["us", "jp"] },
     });
@@ -148,15 +148,16 @@ describe("country group generator", () => {
       ...baseOptions,
       nodes: [
         usNode("US 01"),
-        withEgress(ssNode("剩余流量: 10GB"), { country: "us", status: "success" }),
+        withEgress(ssNode("剩余流量: 10GB"), { country: "us", status: "ok" }),
         withEgress(ssNode("Unknown 01"), { status: "unknown" }),
-        withEgress(ssNode("Stale 01"), { country: "us", status: "expired" }),
-        withEgress(ssNode("Only IPv6 Country"), { country: "other", status: "success" }),
+        withEgress(ssNode("Stale 01"), { status: "unknown" }),
+        withEgress(ssNode("Only IPv6 Country"), { country: "other", status: "ok" }),
+        withEgress(ssNode("Flaky 01"), { country: "us", status: "failed" }),
       ],
       countryGroups: { enabled: true, countries: ["us"] },
     });
 
-    expect(groups.find((group) => group.name === "🇺🇸 美国自动")?.proxies).toEqual(["US 01"]);
+    expect(groups.find((group) => group.name === "🇺🇸 美国自动")?.proxies).toEqual(["US 01", "Flaky 01"]);
     const autoProxies = groups.find((group) => group.name === "⚡ 自动选择")?.proxies ?? [];
     expect(autoProxies).toContain("Unknown 01");
     expect(autoProxies).not.toContain("剩余流量: 10GB");
