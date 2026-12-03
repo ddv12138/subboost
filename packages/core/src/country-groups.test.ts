@@ -29,7 +29,7 @@ function confirmed(name: string, patch: Record<string, unknown> = {}): ParsedNod
 }
 
 describe("country group settings", () => {
-  it("exposes the 11 region presets without other", () => {
+  it("exposes the region presets including the Netherlands without other", () => {
     expect(COUNTRY_GROUP_PRESETS.map((preset) => preset.id)).toEqual([
       "us",
       "hk",
@@ -39,6 +39,7 @@ describe("country group settings", () => {
       "kr",
       "uk",
       "de",
+      "nl",
       "fr",
       "ca",
       "au",

@@ -2,6 +2,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ParsedNode } from "@subboost/core/types/node";
+import { COUNTRY_GROUP_PRESETS } from "@subboost/core/country-groups";
 
 const mocks = vi.hoisted(() => ({
   store: {} as Record<string, any>,
@@ -134,7 +135,9 @@ describe("country group settings", () => {
     expect(html).toContain("1 个可用节点");
     expect(html).not.toContain("其它");
     expect(countryButton("other")).toBeUndefined();
-    expect(mocks.buttons.filter((props) => props["data-country"])).toHaveLength(11);
+    expect(mocks.buttons.filter((props) => props["data-country"])).toHaveLength(
+      COUNTRY_GROUP_PRESETS.length
+    );
   });
 
   it("credits DB-IP Lite wherever GeoIP country results are shown", () => {

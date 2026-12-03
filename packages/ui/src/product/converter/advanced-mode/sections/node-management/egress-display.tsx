@@ -42,7 +42,7 @@ function formatTime(timestamp: number | null): string {
 function describeCountry(view: EgressStatusView): string {
   if (!view.countryCode) return "国家未知（GeoIP 未命中）";
   if (view.countryLabel) return `${view.countryLabel}（${view.countryCode.toUpperCase()}）`;
-  return `${view.countryCode.toUpperCase()}（不在支持的 11 个国家内）`;
+  return `${view.countryCode.toUpperCase()}（不在支持的国家组内）`;
 }
 
 function buildDetailSegments(model: NodeEgressDisplayModel): string[] {

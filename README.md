@@ -34,7 +34,7 @@ Node names often disagree with the real egress: a node entering in Hong Kong and
 
 1. Open the subscription editor, switch to advanced mode, and open "Proxy groups".
 2. Turn on the master switch in "国家自动分组" (country auto groups).
-3. Select the countries you need: `us`, `hk`, `jp`, `sg`, `tw`, `kr`, `uk`, `de`, `fr`, `ca`, `au` are available; `other` cannot be a country group. The number on each button is how many nodes are currently confirmed in that country.
+3. Select the countries you need: `us`, `hk`, `jp`, `sg`, `tw`, `kr`, `uk`, `de`, `nl`, `fr`, `ca`, `au` are available; `other` cannot be a country group. The number on each button is how many nodes are currently confirmed in that country.
 4. Save the subscription. Detection starts in the background immediately and the panel shows progress plus the last check time.
 
 To refresh results later, use "重新检测" in the panel, "检测全部出口" in node management, or the per-node "重新检测" action.

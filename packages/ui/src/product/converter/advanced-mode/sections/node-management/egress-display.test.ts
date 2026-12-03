@@ -118,13 +118,13 @@ describe("node egress status rendering", () => {
 
   it("separates a country outside the supported presets", () => {
     const model = {
-      view: view({ status: "ok", ip: "198.51.100.9", country: "nl", family: "ipv4", checkedAt, attemptedAt: checkedAt }),
+      view: view({ status: "ok", ip: "198.51.100.9", country: "ru", family: "ipv4", checkedAt, attemptedAt: checkedAt }),
     };
 
     expect(renderToStaticMarkup(React.createElement(NodeEgressChip, { model }))).toContain("测到其它国家");
     const html = renderDetail(model);
-    expect(html).toContain("NL");
-    expect(html).toContain("不在支持的 11 个国家内");
+    expect(html).toContain("RU");
+    expect(html).toContain("不在支持的国家组内");
     expect(html).not.toContain("日本");
   });
 

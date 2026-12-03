@@ -25,7 +25,7 @@ export interface CountryGroupPreset {
 }
 
 /**
- * 可用的国家组预设：沿用现有 11 个地区预设，明确排除 `other`。
+ * 可用的国家组预设：沿用现有地区预设，明确排除 `other`。
  */
 export const COUNTRY_GROUP_PRESETS: readonly CountryGroupPreset[] = REGION_PRESETS
   .filter((preset) => preset.id !== "other")

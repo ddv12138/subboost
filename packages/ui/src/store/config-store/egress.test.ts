@@ -99,7 +99,7 @@ describe("describeEgressStatus", () => {
       egress: {
         status: "ok",
         ip: "198.51.100.9",
-        country: "nl",
+        country: "ru",
         family: "ipv4",
         checkedAt: now - 60_000,
         attemptedAt: now - 60_000,
@@ -110,7 +110,7 @@ describe("describeEgressStatus", () => {
       status: "unsupported-country",
       label: "测到其它国家",
       ip: "198.51.100.9",
-      countryCode: "nl",
+      countryCode: "ru",
       countryLabel: null,
       hasLastSuccess: true,
     });

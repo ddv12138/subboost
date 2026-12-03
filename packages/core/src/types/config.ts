@@ -218,6 +218,7 @@ export type NodeRegion =
   | "kr"
   | "uk"
   | "de"
+  | "nl"
   | "fr"
   | "ca"
   | "au"

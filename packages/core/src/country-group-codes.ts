@@ -16,6 +16,7 @@ export const COUNTRY_GROUP_COUNTRY_CODES = [
   "kr",
   "uk",
   "de",
+  "nl",
   "fr",
   "ca",
   "au",
@@ -44,7 +45,7 @@ export function normalizeCountryGroupCountry(value: unknown): CountryGroupCountr
 const COUNTRY_GROUP_COUNTRY_ALIASES: Record<string, CountryGroupCountry> = { gb: "uk" };
 
 /**
- * 把出口观测得到的国家码映射到国家组代码；不在 11 个预设内的国家返回 null。
+ * 把出口观测得到的国家码映射到国家组代码；不在国家组预设内的国家返回 null。
  */
 export function normalizeObservedCountry(value: unknown): CountryGroupCountry | null {
   const raw = typeof value === "string" ? value.trim().toLowerCase() : "";

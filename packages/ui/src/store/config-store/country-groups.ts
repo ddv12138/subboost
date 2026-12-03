@@ -43,7 +43,7 @@ export interface CountryGroupRowsOptions {
 }
 
 /**
- * 列出界面可选的国家：共享预设里的 11 个国家，顺序与生成器一致，不提供 `other`。
+ * 列出界面可选的国家：共享预设里的国家，顺序与生成器一致，不提供 `other`。
  */
 export function listCountryGroupRows(options: CountryGroupRowsOptions): CountryGroupCountryRow[] {
   const config = normalizeCountryGroupsConfig(options.config);
@@ -62,7 +62,7 @@ export function listCountryGroupRows(options: CountryGroupRowsOptions): CountryG
 /**
  * 统计每个国家的可用节点数。
  *
- * 只统计启用来源里的非信息节点；出口结果未知或不在 11 个国家内的节点不计入任何国家。
+ * 只统计启用来源里的非信息节点；出口结果未知或不在国家组预设内的节点不计入任何国家。
  */
 export function countCountryGroupNodes(
   nodes: readonly ParsedNode[],
