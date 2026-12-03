@@ -23,6 +23,7 @@ import {
   type CountryGroupCountryRow,
 } from "@subboost/ui/store/config-store/country-groups";
 import { useEgressProbe } from "./node-management/use-egress-probe";
+import { GeoIpAttribution } from "./geoip-attribution";
 
 function hasProxyProviderSources(sources: Array<{ enabled?: boolean; useProxyProviders?: boolean }>): boolean {
   return sources.some((source) => source && source.enabled !== false && source.useProxyProviders === true);
@@ -176,6 +177,8 @@ export function ProxyGroupsCountryGroups() {
             proxy-providers 来源的节点由客户端拉取，服务端拿不到节点定义，不参与出口检测，因此不会出现在国家组里。
           </p>
         )}
+
+        <GeoIpAttribution />
       </div>
     </div>
   );

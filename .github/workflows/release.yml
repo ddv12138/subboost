@@ -106,6 +106,23 @@ jobs:
           provenance: false
           tags: ${{ needs.meta.outputs.image_name }}
 
+      - name: Verify bundled Mihomo binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(sed -n 's/^ARG MIHOMO_VERSION=//p' local/Dockerfile | head -n 1)"
+          if [ -z "${expected}" ]; then
+            echo "Unable to read MIHOMO_VERSION from local/Dockerfile" >&2
+            exit 1
+          fi
+          image="${{ needs.meta.outputs.image_name }}@${{ steps.build_image.outputs.digest }}"
+          actual="$(docker run --rm --platform ${{ matrix.platform }} "${image}" mihomo -v 2>&1)"
+          echo "bundled mihomo: ${actual}"
+          if ! printf '%s' "${actual}" | grep -qF "${expected}"; then
+            echo "Bundled Mihomo ${actual} does not match pinned ${expected}" >&2
+            exit 1
+          fi
+
       - name: Export digest
         shell: bash
         run: |

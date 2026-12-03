@@ -1,5 +1,8 @@
 # Pinned Mihomo core used by the country egress probe. The official release
-# archives are statically linked, so the binary runs unchanged on Alpine.
+# archives are statically linked (no PT_INTERP, no dynamic section), so the
+# binary runs unchanged on Alpine for both linux/amd64 and linux/arm64.
+# Release asset names follow `mihomo-linux-<arch>-<version>.gz`; verify them on
+# the upstream release page before bumping MIHOMO_VERSION.
 FROM alpine:3.21 AS mihomo
 ARG MIHOMO_VERSION=v1.19.34
 ARG TARGETARCH
@@ -9,8 +12,9 @@ RUN apk add --no-cache ca-certificates curl gzip \
       arm64|aarch64) mihomo_arch=arm64 ;; \
       *) echo "unsupported architecture: ${TARGETARCH:-$(uname -m)}" >&2; exit 1 ;; \
     esac \
- && curl -fsSL -o /tmp/mihomo.gz \
+ && curl -fsSL --retry 3 --retry-delay 2 --retry-connrefused -o /tmp/mihomo.gz \
       "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/mihomo-linux-${mihomo_arch}-${MIHOMO_VERSION}.gz" \
+ && test -s /tmp/mihomo.gz \
  && gunzip -c /tmp/mihomo.gz > /usr/local/bin/mihomo \
  && chmod 0755 /usr/local/bin/mihomo \
  && rm -f /tmp/mihomo.gz \
