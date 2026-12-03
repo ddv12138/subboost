@@ -38,6 +38,7 @@ export function ProxyGroupsRulesLibrary() {
     proxyGroupNameOverrides = {},
     countryGroups,
     nodes = [],
+    dialerProxyGroups = [],
   } = useConfigStore();
   const interactions = useProductInteractionAdapter();
 
@@ -76,9 +77,10 @@ export function ProxyGroupsRulesLibrary() {
         countryGroups,
         nodes,
         customProxyGroups,
+        dialerProxyGroups,
         proxyGroupNameOverrides,
       }),
-    [countryGroups, customProxyGroups, nodes, proxyGroupNameOverrides],
+    [countryGroups, customProxyGroups, dialerProxyGroups, nodes, proxyGroupNameOverrides],
   );
   const moduleNames = React.useMemo(
     () =>

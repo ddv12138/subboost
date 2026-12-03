@@ -5,6 +5,7 @@ import type { SubscriptionSource } from "@subboost/ui/store/config-store";
 import type { ParsedNode } from "@subboost/core/types/node";
 import type { EditingSubscriptionLoaderOptions } from "./editing-subscription-types";
 import { normalizePersistedRuleOrder } from "@subboost/core/generator/rules";
+import { normalizeCountryGroupsConfig } from "@subboost/core/country-groups";
 import { ensureCustomRulesHaveIds } from "@subboost/core/rules/custom-rule-utils";
 import { normalizeRuleModelFromConfig } from "@subboost/core/rules/rule-model";
 import { resolveProxyGroupAdvancedModeEnabled } from "@subboost/core/proxy-group-advanced-mode";
@@ -559,6 +560,10 @@ export function useEditingSubscriptionLoader({
                 concurrency: typeof (cfg as any).speedTest.concurrency === "number" ? (cfg as any).speedTest.concurrency : state.speedTest.concurrency,
               }
             : state.speedTest,
+          countryGroups:
+            cfg.countryGroups && typeof cfg.countryGroups === "object"
+              ? normalizeCountryGroupsConfig(cfg.countryGroups)
+              : state.countryGroups,
           cnIpNoResolve: typeof (cfg as any).cnIpNoResolve === "boolean" ? Boolean((cfg as any).cnIpNoResolve) : state.cnIpNoResolve,
           experimentalCnUseCnRuleSet:
             typeof (cfg as any).experimentalCnUseCnRuleSet === "boolean"

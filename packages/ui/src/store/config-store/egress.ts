@@ -6,10 +6,11 @@
  */
 
 import { DEFAULT_EGRESS_TTL_MS } from "@subboost/core/egress/orchestrate";
-import { getCountryGroupPreset, isCountryGroupCountry } from "@subboost/core/country-groups";
-import { filterEnabledSourceNodes } from "@subboost/core/subscription/source-enabled";
-import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
-import { getNodeSourceIds } from "@subboost/core/subscription/node-source-state";
+import {
+  getCountryGroupPreset,
+  isCountryGroupCountry,
+  normalizeObservedCountry,
+} from "@subboost/core/country-groups";
 import type {
   EgressAddressFamily,
   EgressObservation,
@@ -27,6 +28,8 @@ export interface NodeEgressProbeResult {
   checkedAt?: number | null;
   attemptedAt?: number | null;
   error?: string | null;
+  /** 服务端计算出的连接身份键，写回结果时用它判断结果是否仍适用于当前连接。 */
+  identityKey?: string | null;
 }
 
 /** 界面展示用的出口状态；`checking` 只在本机检测过程中出现。 */
@@ -74,8 +77,10 @@ function readEgress(egress: EgressObservation | null | undefined): EgressObserva
 
 function normalizeCountryCode(country: unknown): string | null {
   if (typeof country !== "string") return null;
-  const trimmed = country.trim().toLowerCase();
-  return /^[a-z]{2}$/.test(trimmed) ? trimmed : null;
+  const raw = country.trim().toLowerCase();
+  if (!/^[a-z]{2}$/.test(raw)) return null;
+  // 出口观测国家按国家组代码展示：DB-IP 的 GB 与预设的 uk 视为同一个国家
+  return normalizeObservedCountry(raw) ?? raw;
 }
 
 function normalizeIp(ip: unknown): string | null {
@@ -155,67 +160,15 @@ export function describeEgressStatus(options: {
   };
 }
 
-export type EgressProbeSkipKind = "proxy-provider" | "info-node";
-
-export interface EgressProbeSkip {
-  node: ParsedNode;
-  kind: EgressProbeSkipKind;
-  reason: string;
-}
-
-export interface EgressProbeTargets {
-  probeable: ParsedNode[];
-  skipped: EgressProbeSkip[];
-}
-
-export const EGRESS_PROXY_PROVIDER_SKIP_REASON =
-  "节点来自 proxy-providers 订阅源，由客户端拉取，服务端无法取得节点定义，不参与出口检测";
-
-export const EGRESS_INFO_NODE_SKIP_REASON = "信息节点（套餐/流量提示）不参与出口检测";
-
-type SourceLike = { id?: unknown; enabled?: unknown; useProxyProviders?: unknown };
-
-function readSources(sources: unknown): SourceLike[] {
-  if (!Array.isArray(sources)) return [];
-  return sources.filter((item): item is SourceLike => Boolean(item) && typeof item === "object");
-}
-
-/**
- * 挑出可以参与出口检测的节点。
- *
- * - 停用来源的节点直接忽略；
- * - 全部来源都是 proxy-providers 的节点、以及套餐/流量信息节点不参与检测，并给出原因。
- */
-export function selectEgressProbeTargets(nodes: readonly ParsedNode[], sources: unknown): EgressProbeTargets {
-  const rawSources = readSources(sources);
-  const providerIds = new Set(
-    rawSources
-      .filter((source) => source.useProxyProviders === true && source.enabled !== false)
-      .map((source) => (typeof source.id === "string" ? source.id.trim() : ""))
-      .filter(Boolean)
-  );
-
-  const probeable: ParsedNode[] = [];
-  const skipped: EgressProbeSkip[] = [];
-
-  for (const node of filterEnabledSourceNodes([...nodes], sources)) {
-    const sourceIds = getNodeSourceIds(node);
-    const fromProviderOnly =
-      sourceIds.length > 0 && sourceIds.every((sourceId) => providerIds.has(sourceId));
-
-    if (fromProviderOnly) {
-      skipped.push({ node, kind: "proxy-provider", reason: EGRESS_PROXY_PROVIDER_SKIP_REASON });
-      continue;
-    }
-    if (isSubscriptionInfoNodeName(node.name)) {
-      skipped.push({ node, kind: "info-node", reason: EGRESS_INFO_NODE_SKIP_REASON });
-      continue;
-    }
-    probeable.push(node);
-  }
-
-  return { probeable, skipped };
-}
+// 准入规则与后台检测共用同一份实现（见 `@subboost/core/egress/eligibility`）
+export {
+  EGRESS_INFO_NODE_SKIP_REASON,
+  EGRESS_PROXY_PROVIDER_SKIP_REASON,
+  selectEgressProbeTargets,
+  type EgressProbeSkip,
+  type EgressProbeSkipKind,
+  type EgressProbeTargets,
+} from "@subboost/core/egress/eligibility";
 
 /**
  * 把管理接口返回的结果转换为节点出口观测。
@@ -246,6 +199,10 @@ export function toEgressObservation(result: NodeEgressProbeResult): EgressObserv
 
   const error = typeof result.error === "string" && result.error.trim() ? result.error.trim() : null;
   if (error) observation.error = error;
+
+  if (typeof result.identityKey === "string" && result.identityKey.trim()) {
+    observation.identityKey = result.identityKey.trim();
+  }
 
   return observation;
 }

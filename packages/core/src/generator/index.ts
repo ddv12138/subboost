@@ -38,7 +38,12 @@ import type { DialerProxyGroup } from "@subboost/core/types/template-config";
 import { collectDnsPolicyEntries, configToYaml } from "./yaml";
 import { isMihomoSupportedProxyNode, normalizeMihomoVlessForGeneration } from "../mihomo/proxy-sanitizer";
 import { filterNodesByLatency } from "../node-speed-filter";
-import { getCountryGroupNodeNames, normalizeCountryGroupsConfig } from "@subboost/core/country-groups";
+import {
+  getCountryGroupNodeNames,
+  normalizeCountryGroupsConfig,
+  type NodeEgressReadOptions,
+} from "@subboost/core/country-groups";
+import { buildEgressIdentityKey } from "@subboost/core/egress/identity";
 import { chooseFallbackPolicyTarget, withBuiltinPolicyTargets } from "./policy-targets";
 
 export interface GenerateOptions {
@@ -54,6 +59,12 @@ export interface GenerateOptions {
   proxyGroupNameOverrides?: Record<string, string>;
   proxyGroupOrder?: string[];
   speedTest?: SpeedTestConfig;
+  /**
+   * 读取节点出口结果时的有效期与连接身份判断。
+   *
+   * 未指定 `now` 时使用当前时间；`resolveIdentityKey` 缺省由生成器根据本次节点与中转组计算。
+   */
+  countryEgress?: NodeEgressReadOptions;
 }
 
 /**
@@ -269,10 +280,17 @@ export function generateClashConfigResult(options: GenerateOptions): GenerateCon
 
   const speedTest = options.speedTest;
   const speedTestEnabled = speedTest?.enabled ?? false;
-  // 国家组需要覆盖本国节点：在全局测速截断之前计算国家归属，超出最快 N 个也保留
+  // 国家组需要覆盖本国节点：在全局测速截断之前计算国家归属，超出最快 N 个也保留。
+  // 过期或连接身份已变化的结果不算已确认，避免沿用旧出口把节点分到错误国家。
   const countryGroups = normalizeCountryGroupsConfig(config.countryGroups);
+  const countryEgress: NodeEgressReadOptions = {
+    ...(options.countryEgress ?? {}),
+    resolveIdentityKey:
+      options.countryEgress?.resolveIdentityKey ??
+      ((node) => buildEgressIdentityKey(node, { nodes, dialerProxyGroups })),
+  };
   const countryGroupKeepNodeNames = countryGroups.enabled
-    ? getCountryGroupNodeNames(uniqueNodes, countryGroups.countries)
+    ? getCountryGroupNodeNames(uniqueNodes, countryGroups.countries, countryEgress)
     : undefined;
   const filteredNodes = speedTestEnabled
     ? filterNodesByLatency(uniqueNodes, speedTest!.maxOutputNodes, {
@@ -354,6 +372,7 @@ export function generateClashConfigResult(options: GenerateOptions): GenerateCon
       ])
     ),
     customProxyGroups: activeCustomProxyGroups,
+    dialerGroupNames: sanitizedDialerProxyGroups.map((group) => group.name.trim()).filter(Boolean),
     countryGroups,
   });
 
@@ -371,6 +390,8 @@ export function generateClashConfigResult(options: GenerateOptions): GenerateCon
     builtinRuleEdits,
     countryGroups,
     countryGroupNames: countryGroupNameRecord,
+    dialerGroupNames: sanitizedDialerProxyGroups.map((group) => group.name.trim()).filter(Boolean),
+    countryEgress,
     cnIpNoResolve: config.cnIpNoResolve,
     experimentalCnUseCnRuleSet: config.experimentalCnUseCnRuleSet,
     proxyGroupNameOverrides,

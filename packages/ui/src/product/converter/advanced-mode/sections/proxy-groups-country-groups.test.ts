@@ -62,7 +62,7 @@ function node(name: string, country: string | null): ParsedNode {
     port: 443,
     password: "secret",
     ...(country
-      ? { _meta: { egress: { status: "ok", country, checkedAt: 1_700_000_000_000 } } }
+      ? { _meta: { egress: { status: "ok", country, checkedAt: Date.now() - 60_000 } } }
       : {}),
   } as unknown as ParsedNode;
 }
@@ -254,7 +254,7 @@ describe("country group settings", () => {
     mocks.probe = makeProbe();
     html = render();
     expect(html).toContain("最近检测");
-    expect(html).toContain("2023");
+    expect(html).toContain(String(new Date(Date.now()).getFullYear()));
   });
 
   it("keeps the other settings editable while detection is running", () => {

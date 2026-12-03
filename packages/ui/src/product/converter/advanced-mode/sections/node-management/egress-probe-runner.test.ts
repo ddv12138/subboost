@@ -50,6 +50,8 @@ describe("runEgressProbe", () => {
     expect(transport).toHaveBeenCalledTimes(1);
     expect(transport).toHaveBeenCalledWith({
       nodes: [tokyo, osaka],
+      // 完整节点列表随请求发送，服务端才能解析中转链路
+      chainNodes: [tokyo, osaka, providerNode],
       sources: [
         { id: "airport", enabled: undefined },
         { id: "provider", enabled: undefined },

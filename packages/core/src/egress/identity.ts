@@ -112,3 +112,24 @@ export function buildEgressIdentityKey(
     chain: describeChain(node, context, state),
   });
 }
+
+/**
+ * 身份键是否完整解析了中转链。
+ *
+ * 缺少中转节点或中转组定义时会留下 `unresolved`，此时无法判断旧结果是否仍适用于当前连接，
+ * 调用方应跳过身份比较，只按有效期判断。
+ */
+export function isResolvedEgressIdentityKey(key: unknown): boolean {
+  return typeof key === "string" && key.length > 0 && !key.includes('"unresolved":');
+}
+
+/**
+ * 基于同一份节点与中转组配置创建身份键解析函数。
+ *
+ * 生成器、预览与探测路径都用它计算当前连接身份，保证各处的比较结果一致。
+ */
+export function createEgressIdentityResolver(
+  context: EgressIdentityContext = {}
+): (node: ParsedNode) => string {
+  return (node) => buildEgressIdentityKey(node, context);
+}

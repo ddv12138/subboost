@@ -133,10 +133,11 @@ export function ProxyGroupsCustomGroupsPanel({
         countryGroups,
         nodes,
         customProxyGroups,
+        dialerProxyGroups,
         proxyGroupNameOverrides,
       }),
     ];
-  }, [countryGroups, customProxyGroups, hiddenProxyGroups, nodes, proxyGroupNameOverrides]);
+  }, [countryGroups, customProxyGroups, dialerProxyGroups, hiddenProxyGroups, nodes, proxyGroupNameOverrides]);
 
   const moveManualRule = React.useCallback(
     (item: { rule: { id: string }; index: number }, target: ProxyGroupRuleTarget) => {

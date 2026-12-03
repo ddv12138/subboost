@@ -247,6 +247,33 @@ describe("observeNodeEgress failure handling", () => {
     });
   });
 
+  it("gives IPv6 its own attempt when IPv4 consumes the whole timeout", async () => {
+    const node = ssNode("IPv6 only");
+    const probe = fakeProbe(async (request) => {
+      if (request.family === "ipv4") return new Promise(() => {});
+      return { ip: "2001:db8::21", country: "jp" };
+    });
+
+    const [updated] = await observeNodeEgress({
+      nodes: [node],
+      probe,
+      now: NOW,
+      config: { timeoutMs: 15 },
+    });
+
+    expect(probe.calls.map((call) => call.family)).toEqual(["ipv4", "ipv6"]);
+    expect(egressOf(updated)).toMatchObject({ status: "ok", family: "ipv6", ip: "2001:db8::21" });
+  });
+
+  it("maps the DB-IP GB country code to the uk preset in the observation", async () => {
+    const node = ssNode("London");
+    const probe = fakeProbe(async () => ({ ip: "198.51.100.9", country: "GB" }));
+
+    const [updated] = await observeNodeEgress({ nodes: [node], probe, now: NOW });
+
+    expect(egressOf(updated)).toMatchObject({ status: "ok", country: "uk" });
+  });
+
   it("rechecks when the relay chain changed even if the node itself did not", async () => {
     const target = ssNode("Node A", { "dialer-proxy": "Relay Group" });
     const relay = ssNode("Relay A");
@@ -343,6 +370,33 @@ describe("observeNodeEgress limits", () => {
     expect(egressOf(updated[1])?.status).toBe("ok");
     expect(egressOf(updated[2])).toBeUndefined();
     expect(egressOf(updated[4])).toBeUndefined();
+  });
+
+  it("rotates runs by oldest attempt so repeatedly failing nodes cannot starve the rest", async () => {
+    const nodes = Array.from({ length: 4 }, (_, index) =>
+      ssNode(`Node ${index}`, { server: `node-${index}.example.com` })
+    );
+    let clock = NOW;
+    const attempts: string[] = [];
+    const probe = fakeProbe(async (request) => {
+      if (request.family === "ipv4") attempts.push(request.node.name);
+      if (request.node.name === "Node 0") throw new Error("dial failed");
+      return { ip: "203.0.113.40", country: "us" };
+    });
+
+    let current = nodes;
+    for (let run = 0; run < 4; run += 1) {
+      current = await observeNodeEgress({
+        nodes: current,
+        probe,
+        now: clock,
+        config: { maxNodes: 1, timeoutMs: 5 },
+      });
+      clock += HOUR;
+    }
+
+    expect(attempts).toEqual(["Node 0", "Node 1", "Node 2", "Node 3"]);
+    expect(current.every((node) => egressOf(node) !== undefined)).toBe(true);
   });
 
   it("records a per-node timeout without aborting the batch", async () => {

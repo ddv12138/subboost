@@ -80,6 +80,7 @@ function HomeSurfaceInner({ adapter }: Props) {
     proxyGroupNameOverrides,
     appliedTemplateId,
     speedTest,
+    countryGroups,
   } = useConfigStore();
   const { user, fetchUser, clearUser } = useUserStore();
   const userId = user?.id ?? null;
@@ -124,6 +125,7 @@ function HomeSurfaceInner({ adapter }: Props) {
     cnIpNoResolve,
     experimentalCnUseCnRuleSet,
     speedTest,
+    countryGroups,
   });
   const { setSubscriptionName, setSubscriptionUrl, setCopied } = subscription;
 

@@ -4,6 +4,7 @@ import type {
   ParsedNode,
 } from "../types/node";
 import type { DialerProxyGroup } from "../types/template-config";
+import { normalizeObservedCountry } from "../country-group-codes";
 import { buildEgressIdentityKey } from "./identity";
 
 export interface EgressProbeRequest {
@@ -173,9 +174,8 @@ function describeError(error: unknown): string {
 }
 
 function normalizeCountry(country: string | null | undefined): string | undefined {
-  if (typeof country !== "string") return undefined;
-  const trimmed = country.trim();
-  return /^[a-zA-Z]{2}$/.test(trimmed) ? trimmed.toLowerCase() : undefined;
+  // 出口观测国家直接落成国家组代码：DB-IP 的 `GB` 会在这里映射为预设的 `uk`
+  return normalizeObservedCountry(country) ?? undefined;
 }
 
 function normalizeFamily(
@@ -216,16 +216,11 @@ async function probeFamily(
 }
 
 async function probeNode(probe: EgressProbe, node: ParsedNode, timeoutMs: number): Promise<ProbeSuccess> {
-  const deadline = Date.now() + timeoutMs;
   const failures: string[] = [];
   for (const family of ["ipv4", "ipv6"] as const) {
-    const remaining = deadline - Date.now();
-    if (remaining <= 0) {
-      failures.push(`${family}: 探测超时（${timeoutMs}ms）`);
-      continue;
-    }
+    // 每个地址族各自得到完整超时：IPv4 耗尽超时后仍会尝试 IPv6
     try {
-      return await probeFamily(probe, node, family, remaining);
+      return await probeFamily(probe, node, family, timeoutMs);
     } catch (error) {
       failures.push(`${family}: ${describeError(error)}`);
     }
@@ -268,18 +263,48 @@ function failureObservation(
 
 function groupByIdentity(
   nodes: ParsedNode[],
-  indexOffset: number,
   context: { nodes: ParsedNode[]; dialerProxyGroups?: DialerProxyGroup[] }
 ): NodeGroup[] {
   const groups = new Map<string, NodeGroup>();
   nodes.forEach((node, index) => {
     const key = buildEgressIdentityKey(node, context);
     const group = groups.get(key) ?? { key, indices: [], nodes: [] };
-    group.indices.push(index + indexOffset);
+    group.indices.push(index);
     group.nodes.push(node);
     groups.set(key, group);
   });
   return [...groups.values()];
+}
+
+function lastAttemptAt(group: NodeGroup): number {
+  let latest = -Infinity;
+  for (const node of group.nodes) {
+    const egress = readEgress(node);
+    if (!egress) continue;
+    const candidate = Math.max(egress.checkedAt ?? -Infinity, egress.attemptedAt ?? -Infinity);
+    if (Number.isFinite(candidate) && candidate > latest) latest = candidate;
+  }
+  return latest;
+}
+
+/**
+ * 本次执行要探测的组：最久没有尝试过的先做。
+ *
+ * 旧实现总是取前 `maxNodes` 个节点，反复失败的前几个节点会永久占据名额。按最早尝试时间排序后，
+ * 失败节点会被排到后面，同一批里的其它节点在后续执行中被覆盖。
+ */
+function selectProbeGroups(groups: NodeGroup[], maxNodes: number): NodeGroup[] {
+  const ordered = groups.map((group, order) => ({ group, order, lastAttempt: lastAttemptAt(group) }));
+  ordered.sort((a, b) => a.lastAttempt - b.lastAttempt || a.order - b.order);
+
+  const selected: NodeGroup[] = [];
+  let budget = maxNodes;
+  for (const item of ordered) {
+    if (budget <= 0) break;
+    selected.push(item.group);
+    budget -= Math.max(1, item.group.indices.length);
+  }
+  return selected;
 }
 
 async function runWithConcurrency<T>(
@@ -300,7 +325,7 @@ async function runWithConcurrency<T>(
  * - 旧结果过期后转为未知，从未成功的节点标记为检测失败；
  * - 优先 IPv4，IPv4 不可用时回退 IPv6，并记录实际使用的地址族；
  * - 相同连接身份的节点在单次执行内只探测一次，受并发、超时和节点数限制；
- * - 超出 maxNodes 的节点在本次执行中保持原样，等待后续执行处理。
+ * - 超过 `maxNodes` 的节点本次保持原样，优先处理最久没尝试过的，保证后续执行能覆盖其余节点。
  */
 export async function observeNodeEgress(options: ObserveNodeEgressOptions): Promise<ParsedNode[]> {
   const config = resolveConfig(options.config);
@@ -308,20 +333,27 @@ export async function observeNodeEgress(options: ObserveNodeEgressOptions): Prom
   const allNodes = options.nodes;
   if (allNodes.length === 0) return [];
 
-  const processed = allNodes.slice(0, config.maxNodes);
   const context = {
     nodes: options.dialerNodes ?? allNodes,
     dialerProxyGroups: options.dialerProxyGroups,
   };
-  const groups = groupByIdentity(processed, 0, context);
+  const groups = groupByIdentity(allNodes, context);
   const updates = new Map<number, EgressObservation>();
+  const pending: NodeGroup[] = [];
 
-  await runWithConcurrency(groups, config.concurrency, async (group) => {
+  for (const group of groups) {
     const previous = pickPrevious(group, group.key);
     if (!options.force && isReusable(previous, group.key, now, config.ttlMs)) {
       for (const index of group.indices) updates.set(index, previous!);
-      return;
+      continue;
     }
+    pending.push(group);
+  }
+
+  const selected = selectProbeGroups(pending, config.maxNodes);
+
+  await runWithConcurrency(selected, config.concurrency, async (group) => {
+    const previous = pickPrevious(group, group.key);
 
     try {
       const success = await probeNode(options.probe, group.nodes[0], config.timeoutMs);

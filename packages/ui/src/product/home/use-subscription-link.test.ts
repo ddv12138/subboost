@@ -260,6 +260,7 @@ describe("useSubscriptionLink", () => {
             proxyGroupAdvancedModeEnabled: true,
             listenerPorts: { "Node A": 41000 },
             proxyGroupOrder: ["select", "auto"],
+            countryGroups: { enabled: true, countries: ["jp", "us"] },
           }),
         }),
       })

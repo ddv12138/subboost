@@ -74,6 +74,7 @@ export function ProxyGroupsAddedRuleSets({
     proxyGroupNameOverrides = {},
     countryGroups,
     nodes = [],
+    dialerProxyGroups = [],
     toggleProxyGroup,
     addModuleRules,
     updateModuleRule,
@@ -90,9 +91,10 @@ export function ProxyGroupsAddedRuleSets({
         countryGroups,
         nodes,
         customProxyGroups,
+        dialerProxyGroups,
         proxyGroupNameOverrides,
       }),
-    [countryGroups, customProxyGroups, nodes, proxyGroupNameOverrides],
+    [countryGroups, customProxyGroups, dialerProxyGroups, nodes, proxyGroupNameOverrides],
   );
 
   const addedRuleSets = React.useMemo(
