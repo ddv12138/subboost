@@ -61,14 +61,18 @@ describe("country rule targets", () => {
   it("validates and normalizes country targets by country code", () => {
     expect(isProxyGroupTargetRef({ kind: "country", country: "jp" })).toBe(true);
     expect(isProxyGroupTargetRef({ kind: "country", country: " JP " })).toBe(true);
-    expect(isProxyGroupTargetRef({ kind: "country", country: "other" })).toBe(false);
+    expect(isProxyGroupTargetRef({ kind: "country", country: "other" })).toBe(true);
     expect(isProxyGroupTargetRef({ kind: "country", country: "xx" })).toBe(false);
     expect(isProxyGroupTargetRef({ kind: "country" })).toBe(false);
     expect(normalizeProxyGroupTargetRef({ kind: "country", country: " JP " })).toEqual({
       kind: "country",
       country: "jp",
     });
-    expect(normalizeProxyGroupTargetRef({ kind: "country", country: "other" })).toBeNull();
+    expect(normalizeProxyGroupTargetRef({ kind: "country", country: " Other " })).toEqual({
+      kind: "country",
+      country: "other",
+    });
+    expect(normalizeProxyGroupTargetRef({ kind: "country", country: "uk" })).toBeNull();
     expect(getProxyGroupTargetKey({ kind: "country", country: "jp" })).toBe("country:jp");
   });
 

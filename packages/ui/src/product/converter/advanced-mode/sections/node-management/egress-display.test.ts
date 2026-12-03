@@ -124,7 +124,7 @@ describe("node egress status rendering", () => {
     expect(renderToStaticMarkup(React.createElement(NodeEgressChip, { model }))).toContain("测到其它国家");
     const html = renderDetail(model);
     expect(html).toContain("RU");
-    expect(html).toContain("不在支持的国家组内");
+    expect(html).toContain("归入「其他国家」分组");
     expect(html).not.toContain("日本");
   });
 

@@ -72,7 +72,8 @@ describe("proxy group rule targets", () => {
 
     expect(getRuleTargetSelectValue(countryTarget, options)).toBe("country:jp");
     expect(parseRuleTargetValue("country:jp")).toEqual(countryTarget);
-    expect(parseRuleTargetValue("country:other")).toBe("country:other");
+    expect(parseRuleTargetValue("country:other")).toEqual({ kind: "country", country: "other" });
+    expect(parseRuleTargetValue("country:uk")).toBe("country:uk");
     expect(parseRuleTargetValue("🚀 节点选择")).toBe("🚀 节点选择");
     expect(describeRuleTarget(countryTarget, options)).toBe("🇯🇵 日本自动");
     expect(describeRuleTarget(countryTarget, { moduleNames: {} })).toBe("REJECT");

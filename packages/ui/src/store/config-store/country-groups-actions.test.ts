@@ -46,13 +46,12 @@ describe("country group config store actions", () => {
     expect(useConfigStore.getState().countryGroups).toEqual({ enabled: false, countries: ["jp"] });
   });
 
-  it("rejects other as a country group", () => {
+  it("accepts other as a country group and rejects unknown codes", () => {
     resetStore();
 
-    const outcome = useConfigStore.getState().setCountryGroupCountry("other", true);
-
-    expect(outcome.ok).toBe(false);
-    expect(useConfigStore.getState().countryGroups).toEqual({ enabled: false, countries: [] });
+    expect(useConfigStore.getState().setCountryGroupCountry("other", true).ok).toBe(true);
+    expect(useConfigStore.getState().countryGroups).toEqual({ enabled: false, countries: ["other"] });
+    expect(useConfigStore.getState().setCountryGroupCountry("uk", true).ok).toBe(false);
   });
 
   it("lets a later rule-reference guard block removing a country", () => {

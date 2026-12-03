@@ -14,12 +14,7 @@ export const COUNTRY_GROUP_COUNTRY_CODES = [
   "sg",
   "tw",
   "kr",
-  "uk",
-  "de",
-  "nl",
-  "fr",
-  "ca",
-  "au",
+  "other",
 ] as const satisfies readonly CountryGroupCountry[];
 
 const COUNTRY_GROUP_COUNTRY_SET = new Set<string>(COUNTRY_GROUP_COUNTRY_CODES);
@@ -37,18 +32,27 @@ export function normalizeCountryGroupCountry(value: unknown): CountryGroupCountr
 }
 
 /**
- * 出口判定返回的国家码到国家组代码的别名。
+ * 出口判定返回的国家码显示别名。
  *
- * GeoIP 数据库使用 ISO 3166-1 的 `GB`，而地区预设与国家组代码沿用 `uk`；
- * 国家组代码保持不变，只在这里把观测结果映射到同一份预设。
+ * GeoIP 数据库使用 ISO 3166-1 的 `GB`，界面与历史数据习惯使用 `uk`。
  */
-const COUNTRY_GROUP_COUNTRY_ALIASES: Record<string, CountryGroupCountry> = { gb: "uk" };
+const OBSERVED_COUNTRY_ALIASES: Record<string, string> = { gb: "uk" };
 
 /**
- * 把出口观测得到的国家码映射到国家组代码；不在国家组预设内的国家返回 null。
+ * 把出口观测得到的国家码规范化为两位小写代码；`GB` 统一显示为 `uk`。
+ * 不在这里裁掉预设外的国家，否则节点详情和「其他国家」分组会丢失真实国家。
  */
-export function normalizeObservedCountry(value: unknown): CountryGroupCountry | null {
+export function normalizeObservedCountry(value: unknown): string | null {
   const raw = typeof value === "string" ? value.trim().toLowerCase() : "";
-  if (!raw) return null;
-  return COUNTRY_GROUP_COUNTRY_ALIASES[raw] ?? normalizeCountryGroupCountry(raw);
+  if (!/^[a-z]{2}$/.test(raw)) return null;
+  return OBSERVED_COUNTRY_ALIASES[raw] ?? raw;
+}
+
+/**
+ * 把出口国家归入国家组：六个指定国家直接匹配，其余已识别国家归入 `other`。
+ */
+export function resolveObservedCountryGroup(value: unknown): CountryGroupCountry | null {
+  const code = normalizeObservedCountry(value);
+  if (!code) return null;
+  return isCountryGroupCountry(code) ? code : "other";
 }

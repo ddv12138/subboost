@@ -52,8 +52,8 @@ describe("template country groups", () => {
 
   it("rejects unknown country codes instead of silently dropping them", () => {
     expectInvalid(
-      { countryGroups: { enabled: true, countries: ["jp", "other" as never] } },
-      "countryGroups.countries 包含不支持的国家代码: other"
+      { countryGroups: { enabled: true, countries: ["jp", "uk" as never] } },
+      "countryGroups.countries 包含不支持的国家代码: uk"
     );
     expectInvalid(
       { customRules: [{ id: "r", type: "DOMAIN", value: "a.com", target: { kind: "country", country: "xx" as never } }] },
@@ -62,10 +62,10 @@ describe("template country groups", () => {
     expectInvalid(
       {
         builtinRuleEdits: {
-          "module:ai:openai": { target: { kind: "country", country: "other" as never } },
+          "module:ai:openai": { target: { kind: "country", country: "uk" as never } },
         },
       },
-      "builtinRuleEdits.target 包含不支持的国家代码: other"
+      "builtinRuleEdits.target 包含不支持的国家代码: uk"
     );
   });
 });

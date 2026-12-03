@@ -29,7 +29,7 @@ function confirmed(name: string, patch: Record<string, unknown> = {}): ParsedNod
 }
 
 describe("country group settings", () => {
-  it("exposes the region presets including the Netherlands without other", () => {
+  it("exposes the six named countries plus other", () => {
     expect(COUNTRY_GROUP_PRESETS.map((preset) => preset.id)).toEqual([
       "us",
       "hk",
@@ -37,12 +37,7 @@ describe("country group settings", () => {
       "sg",
       "tw",
       "kr",
-      "uk",
-      "de",
-      "nl",
-      "fr",
-      "ca",
-      "au",
+      "other",
     ]);
   });
 
@@ -58,10 +53,10 @@ describe("country group settings", () => {
     });
   });
 
-  it("drops other, duplicates and unknown country codes", () => {
+  it("keeps other, drops duplicates and unknown country codes", () => {
     expect(
       normalizeCountryGroupsConfig({ enabled: true, countries: [" US ", "other", "jp", "jp", "xx", 3] })
-    ).toEqual({ enabled: true, countries: ["us", "jp"] });
+    ).toEqual({ enabled: true, countries: ["us", "other", "jp"] });
   });
 
   it("names groups with flag, Chinese label and fixed numbering on conflict", () => {
@@ -83,12 +78,12 @@ describe("readNodeEgressCountry", () => {
     expect(readNodeEgressCountry(nodeWithEgress("Missing", null), { now: NOW })).toBeNull();
   });
 
-  it("maps the DB-IP GB code onto the uk preset", () => {
+  it("maps countries outside the six named ones into other", () => {
     expect(normalizeObservedCountry("GB")).toBe("uk");
     expect(normalizeObservedCountry(" gb ")).toBe("uk");
-    expect(normalizeObservedCountry("uk")).toBe("uk");
     expect(normalizeObservedCountry("other")).toBeNull();
-    expect(readNodeEgressCountry(confirmed("London", { country: "GB" }), { now: NOW })).toBe("uk");
+    expect(readNodeEgressCountry(confirmed("London", { country: "GB" }), { now: NOW })).toBe("other");
+    expect(readNodeEgressCountry(confirmed("Frankfurt", { country: "DE" }), { now: NOW })).toBe("other");
   });
 
   it("treats an expired result as unknown even when a country is still recorded", () => {

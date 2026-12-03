@@ -20,7 +20,8 @@ describe("custom routing rule sets with country targets", () => {
   it("encodes and parses country targets by code", () => {
     expect(getRuleSetTargetValue({ kind: "country", id: "jp" })).toBe("country:jp");
     expect(parseRuleSetTargetValue(" country:JP ")).toEqual({ kind: "country", id: "jp" });
-    expect(parseRuleSetTargetValue("country:other")).toBeNull();
+    expect(parseRuleSetTargetValue("country:other")).toEqual({ kind: "country", id: "other" });
+    expect(parseRuleSetTargetValue("country:uk")).toBeNull();
   });
 
   it("resolves the current group name for a country target", () => {

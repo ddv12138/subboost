@@ -51,6 +51,14 @@ describe("createProxyGroupActions", () => {
     expect(getState().proxyGroupOrder).toEqual([]);
   });
 
+  it("keeps country group ordering keys from the preview", () => {
+    const { actions, getState } = createHarness();
+
+    actions.setProxyGroupOrder(["country:jp", "module:auto"]);
+
+    expect(getState().proxyGroupOrder).toEqual(["country:jp", "module:auto"]);
+  });
+
   it("hides and restores builtin proxy groups", () => {
     const { actions, getState } = createHarness({
       enabledProxyGroups: ["select", "auto", "ai"],

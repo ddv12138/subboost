@@ -7,6 +7,7 @@
 
 import { DEFAULT_EGRESS_TTL_MS } from "@subboost/core/egress/orchestrate";
 import {
+  COUNTRY_GROUP_PRESETS,
   getCountryGroupPreset,
   isCountryGroupCountry,
   normalizeObservedCountry,
@@ -62,6 +63,10 @@ export interface EgressStatusView {
   hasLastSuccess: boolean;
 }
 
+const NAMED_COUNTRY_GROUP_CODES = new Set<string>(
+  COUNTRY_GROUP_PRESETS.filter((preset) => preset.id !== "other").map((preset) => preset.id)
+);
+
 const DISPLAY_LABELS: Record<EgressDisplayStatus, { label: string; tone: EgressDisplayTone }> = {
   "not-checked": { label: "未检测", tone: "neutral" },
   checking: { label: "检测中", tone: "info" },
@@ -96,7 +101,8 @@ function normalizeTimestamp(value: unknown): number | null {
 function resolveStatus(egress: EgressObservation, countryCode: string | null): EgressDisplayStatus {
   if (egress.status === "unknown") return "no-result";
   if (egress.status !== "ok") return "failed";
-  if (countryCode && !isCountryGroupCountry(countryCode)) return "unsupported-country";
+  // 六个指定国家之外的已识别国家归入「其他国家」分组，单独标出便于核对。
+  if (countryCode && !NAMED_COUNTRY_GROUP_CODES.has(countryCode)) return "unsupported-country";
   return "ok";
 }
 

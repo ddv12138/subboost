@@ -786,7 +786,7 @@ describe("subscription config utils", () => {
       { countryGroups: { enabled: true, countries: ["US", "other", "jp", "jp", 1] } },
       { nodes: [node()] }
     );
-    expect(enabled.userConfig?.countryGroups).toEqual({ enabled: true, countries: ["us", "jp"] });
+    expect(enabled.userConfig?.countryGroups).toEqual({ enabled: true, countries: ["us", "other", "jp"] });
 
     // 功能关闭时保留已保存的国家列表，重新开启后可恢复
     const disabled = buildGenerateOptionsFromConfig(
@@ -817,7 +817,7 @@ describe("subscription config country groups", () => {
       { nodes: [countryNode("JP 01", "jp")] }
     );
 
-    expect(options.userConfig?.countryGroups).toEqual({ enabled: true, countries: ["jp"] });
+    expect(options.userConfig?.countryGroups).toEqual({ enabled: true, countries: ["jp", "other"] });
     expect(options.userConfig?.customRules?.[0]?.target).toEqual({ kind: "country", country: "jp" });
   });
 

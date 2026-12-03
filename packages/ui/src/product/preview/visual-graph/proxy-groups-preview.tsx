@@ -327,7 +327,7 @@ export function ProxyGroupsPreview({
               <span className="text-xs font-medium flex-1 min-w-0 flex flex-wrap items-center gap-x-2">
                 <span className="truncate">{getDisplayName(group.name)}</span>
                 {isDialerGroup && (
-                  <span className="text-[10px] text-amber-200/80">
+                  <span className="text-[10px] text-amber-700">
                     中转节点: {relayNodes.length} · 落地节点:{" "}
                     {targetNodes.length}
                   </span>
@@ -336,7 +336,7 @@ export function ProxyGroupsPreview({
                   <span
                     className={cn(
                       "text-[10px]",
-                      group.country.empty ? "text-amber-200/80" : "text-emerald-200/80",
+                      group.country.empty ? "text-amber-700" : "text-emerald-700",
                     )}
                   >
                     {group.country.empty
@@ -480,8 +480,8 @@ function DialerNodeList({
 }) {
   const colorClass =
     color === "blue"
-      ? "border-blue-500/30 bg-blue-500/5 text-blue-200/90"
-      : "border-green-500/30 bg-green-500/5 text-green-200/90";
+      ? "border-blue-500/30 bg-blue-500/5 text-blue-700"
+      : "border-green-500/30 bg-green-500/5 text-green-700";
 
   return (
     <div

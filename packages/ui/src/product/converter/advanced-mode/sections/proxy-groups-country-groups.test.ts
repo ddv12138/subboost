@@ -126,15 +126,14 @@ beforeEach(() => {
 });
 
 describe("country group settings", () => {
-  it("lists every shared country with its available node count and never other", () => {
+  it("lists every shared country, including other, with its available node count", () => {
     const html = render();
 
     expect(html).toContain("国家自动分组");
     expect(html).toContain("日本");
     expect(html).toContain("2 个可用节点");
     expect(html).toContain("1 个可用节点");
-    expect(html).not.toContain("其它");
-    expect(countryButton("other")).toBeUndefined();
+    expect(countryButton("other")).toBeDefined();
     expect(mocks.buttons.filter((props) => props["data-country"])).toHaveLength(
       COUNTRY_GROUP_PRESETS.length
     );

@@ -167,6 +167,24 @@ describe("country group generator", () => {
     expect(result.proxyGroups.find((group) => group.name === "🇺🇸 美国自动")?.proxies).toEqual(["US 01"]);
   });
 
+  it("applies a saved order that references country groups by code", () => {
+    const result = generateClashConfigResult({
+      nodes: [usNode("US 01"), jpNode("JP 01")],
+      countryEgress: { now: NOW },
+      proxyGroupOrder: ["country:jp", "module:select"],
+      userConfig: {
+        dnsYaml: "",
+        enabledGroups: ["select", "auto", "global", "final"],
+        countryGroups: { enabled: true, countries: ["us", "jp"] },
+      },
+    });
+
+    const names = result.proxyGroups.map((group) => group.name);
+    expect(names[0]).toBe("🇯🇵 日本自动");
+    expect(names.indexOf("🚀 节点选择")).toBe(1);
+    expect(names).toContain("🇺🇸 美国自动");
+  });
+
   it("only adds country groups to 节点选择 instead of every module group", () => {
     const groups = generateProxyGroups({
       ...baseOptions,

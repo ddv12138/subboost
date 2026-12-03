@@ -227,7 +227,7 @@ export type NodeRegion =
 /**
  * 国家组可选的出口国家：沿用现有地区预设，`other` 不允许作为国家组。
  */
-export type CountryGroupCountry = Exclude<NodeRegion, "other">;
+export type CountryGroupCountry = "us" | "hk" | "jp" | "sg" | "tw" | "kr" | "other";
 
 export interface CountryGroupsConfig {
   enabled: boolean;

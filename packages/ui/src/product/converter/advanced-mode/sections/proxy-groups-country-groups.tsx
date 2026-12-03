@@ -156,8 +156,8 @@ export function ProxyGroupsCountryGroups() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-white/55">
-          {probe.running && <Loader2 className="h-3 w-3 animate-spin text-indigo-300" />}
-          <span className={probe.running ? "text-indigo-300" : undefined}>{statusText}</span>
+          {probe.running && <Loader2 className="h-3 w-3 animate-spin text-indigo-700" />}
+          <span className={probe.running ? "text-indigo-700" : undefined}>{statusText}</span>
           <Button
             type="button"
             size="sm"
@@ -173,14 +173,14 @@ export function ProxyGroupsCountryGroups() {
         </div>
 
         {probe.error && (
-          <p className="flex items-start gap-1 text-[11px] leading-5 text-red-300">
+          <p className="flex items-start gap-1 text-[11px] leading-5 text-red-700">
             <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
             <span>出口检测失败：{probe.error}</span>
           </p>
         )}
 
         {providerNote && (
-          <p className="text-[11px] leading-5 text-amber-300">
+          <p className="text-[11px] leading-5 text-amber-700">
             proxy-providers 来源的节点由客户端拉取，服务端拿不到节点定义，不参与出口检测，因此不会出现在国家组里。
           </p>
         )}

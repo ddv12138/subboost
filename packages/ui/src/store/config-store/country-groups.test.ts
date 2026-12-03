@@ -45,13 +45,13 @@ const nodes = [tokyo, osaka, losAngeles, brazil, unknown, fromPausedSource, info
 const NOW = 10_000;
 
 describe("listCountryGroupRows", () => {
-  it("offers every shared country preset and never offers other", () => {
+  it("offers every shared country preset including other", () => {
     const rows = listCountryGroupRows({ nodes: [], sources: [], egress: { now: NOW } });
 
     expect(rows.map((row) => row.country)).toEqual(
       COUNTRY_GROUP_PRESETS.map((preset) => preset.id)
     );
-    expect(rows.map((row) => row.country)).not.toContain("other");
+    expect(rows.map((row) => row.country)).toContain("other");
     expect(rows.map((row) => row.label)).toEqual(
       COUNTRY_GROUP_PRESETS.map((preset) => preset.label)
     );
@@ -64,8 +64,9 @@ describe("listCountryGroupRows", () => {
 
     expect(countOf("jp")).toBe(2);
     expect(countOf("us")).toBe(1);
-    // 不支持的国家、未知出口、停用来源与信息节点都不计数
-    expect(rows.reduce((total, row) => total + row.nodeCount, 0)).toBe(3);
+    // 六个国家之外的国家归入「其他国家」；未知出口、停用来源与信息节点都不计数
+    expect(countOf("other")).toBe(1);
+    expect(rows.reduce((total, row) => total + row.nodeCount, 0)).toBe(4);
   });
 
   it("marks the countries from the saved config as selected", () => {
@@ -120,8 +121,9 @@ describe("planCountryGroupSelection", () => {
     expect(planCountryGroupSelection(base, "us", false)).toMatchObject({ ok: true, changed: false });
   });
 
-  it("rejects other and unknown country codes", () => {
-    for (const country of ["other", "br", ""]) {
+  it("accepts other and rejects unknown country codes", () => {
+    expect(planCountryGroupSelection(base, "other", true)).toMatchObject({ ok: true, changed: true });
+    for (const country of ["br", "uk", ""]) {
       const outcome = planCountryGroupSelection(base, country, true);
       expect(outcome.ok).toBe(false);
       if (!outcome.ok) expect(outcome.reason).toContain("国家");

@@ -8,7 +8,7 @@
 import { REGION_PRESETS } from "./proxy-group-advanced";
 import {
   isCountryGroupCountry,
-  normalizeObservedCountry,
+  resolveObservedCountryGroup,
 } from "./country-group-codes";
 import { isResolvedEgressIdentityKey } from "./egress/identity";
 import { isSubscriptionInfoNodeName } from "./subscription/info-node-name";
@@ -25,11 +25,26 @@ export interface CountryGroupPreset {
 }
 
 /**
- * 可用的国家组预设：沿用现有地区预设，明确排除 `other`。
+ * 国家组预设：美国、香港、日本、新加坡、台湾、韩国，以及归集其余国家的「其他国家」。
+ * 顺序即界面与国家组的默认顺序。
  */
-export const COUNTRY_GROUP_PRESETS: readonly CountryGroupPreset[] = REGION_PRESETS
-  .filter((preset) => preset.id !== "other")
-  .map((preset) => ({ id: preset.id as CountryGroupCountry, label: preset.label, emoji: preset.emoji }));
+const COUNTRY_GROUP_PRESET_DEFINITIONS: readonly { id: CountryGroupCountry; label: string }[] = [
+  { id: "us", label: "美国" },
+  { id: "hk", label: "香港" },
+  { id: "jp", label: "日本" },
+  { id: "sg", label: "新加坡" },
+  { id: "tw", label: "台湾" },
+  { id: "kr", label: "韩国" },
+  { id: "other", label: "其他国家" },
+];
+
+export const COUNTRY_GROUP_PRESETS: readonly CountryGroupPreset[] = COUNTRY_GROUP_PRESET_DEFINITIONS.map(
+  (definition) => ({
+    id: definition.id,
+    label: definition.label,
+    emoji: REGION_PRESETS.find((preset) => preset.id === definition.id)?.emoji ?? "🌐",
+  })
+);
 
 export { COUNTRY_GROUP_COUNTRY_CODES, isCountryGroupCountry, normalizeCountryGroupCountry, normalizeObservedCountry } from "./country-group-codes";
 
@@ -38,7 +53,7 @@ export function getCountryGroupPreset(country: CountryGroupCountry): CountryGrou
 }
 
 /**
- * 规范化国家分组设置：`other`、重复值与非法国家码会被丢弃，保留用户勾选顺序。
+ * 规范化国家分组设置：重复值与非法国家码会被丢弃，保留用户勾选顺序。
  */
 export function normalizeCountryGroupsConfig(value: unknown): CountryGroupsConfig {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -163,7 +178,7 @@ export function readNodeEgressCountry(
     const currentKey = options.resolveIdentityKey(node);
     if (isResolvedEgressIdentityKey(currentKey) && currentKey !== egress.identityKey) return null;
   }
-  return normalizeObservedCountry(egress.country);
+  return resolveObservedCountryGroup(egress.country);
 }
 
 /**

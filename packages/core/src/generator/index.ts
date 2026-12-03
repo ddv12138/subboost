@@ -462,8 +462,17 @@ export function generateClashConfigResult(options: GenerateOptions): GenerateCon
       dialerNameToKey.set(name, `dialer:${g.id}`);
     }
 
+    // 与可视化预览一致：国家组用 `country:<代码>` 作为排序键
+    const countryNameToKey = new Map<string, string>();
+    for (const [country, name] of Object.entries(countryGroupNameRecord)) {
+      const trimmed = typeof name === "string" ? name.trim() : "";
+      if (!trimmed) continue;
+      countryNameToKey.set(trimmed, `country:${country}`);
+    }
+
     const getKeyByName = (name: string) => {
       return (
+        countryNameToKey.get(name) ||
         dialerNameToKey.get(name) ||
         customNameToKey.get(name) ||
         moduleNameToKey.get(name) ||

@@ -89,6 +89,7 @@ function isSupportedProxyGroupOrderKey(key: string): boolean {
     key.startsWith("module:") ||
     key.startsWith("custom:") ||
     key.startsWith("dialer:") ||
+    key.startsWith("country:") ||
     key.startsWith("name:")
   );
 }
