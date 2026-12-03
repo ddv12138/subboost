@@ -7,6 +7,8 @@ import type { ParsedNode } from "@subboost/core/types/node";
 import { DEFAULT_LOAD_BALANCE_STRATEGY } from "@subboost/core/types/config";
 import type {
   BuiltinRuleEdits,
+  CountryGroupCountry,
+  CountryGroupsConfig,
   CustomProxyGroup,
   CustomRuleSet,
   LoadBalanceStrategy,
@@ -17,6 +19,11 @@ import type {
 } from "@subboost/core/types/config";
 import { resolveProxyGroupMembers } from "@subboost/core/proxy-group-advanced";
 import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
+import {
+  normalizeCountryGroupsConfig,
+  readNodeEgressCountry,
+  resolveCountryGroupNames,
+} from "@subboost/core/country-groups";
 
 import { PROXY_GROUP_MODULES, type ProxyGroupModule, type ProxyGroupRule } from "./proxy-group-modules";
 import {
@@ -59,6 +66,8 @@ export interface GenerateOptions {
   customRuleSets?: CustomRuleSet[];
   proxyGroupAdvanced?: Record<string, ProxyGroupAdvancedConfig>;
   builtinRuleEdits?: BuiltinRuleEdits;
+  // 国家自动分组：已选国家会各自生成一个自动测速组
+  countryGroups?: CountryGroupsConfig;
   // 国内服务 GeoIP 规则是否使用 no-resolve（默认 true；关闭可提升命中率但可能造成 DNS 泄露）
   cnIpNoResolve?: boolean;
   // 实验性：为“国内服务”额外启用 cn（geosite/cn.mrs），并将其规则后置（放到 global 之后）
@@ -140,6 +149,7 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
     customProxyGroups = [],
     proxyGroupAdvanced = {},
     proxyGroupNameOverrides,
+    countryGroups,
   } = options;
   const activeCustomProxyGroups = getEnabledCustomProxyGroups(customProxyGroups);
   const providerUse = proxyProviderNames.length > 0 ? { use: proxyProviderNames } : {};
@@ -168,6 +178,30 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
     .filter(isIncludedInGroupMembers)
     .map((group) => (typeof group.name === "string" ? group.name.trim() : ""))
     .filter(Boolean);
+
+  // 国家组：成员按国家代码绑定，显示名只在命名冲突时才变化
+  const countryGroupSettings = normalizeCountryGroupsConfig(countryGroups);
+  const selectedCountries = countryGroupSettings.enabled ? countryGroupSettings.countries : [];
+  const countryGroupNames = resolveCountryGroupNames(selectedCountries, [
+    ...nodeNames,
+    ...Object.values(moduleNames),
+    ...activeCustomProxyGroups
+      .map((group) => (typeof group.name === "string" ? group.name.trim() : ""))
+      .filter(Boolean),
+  ]);
+  const countryGroupNameRecord: Record<string, string> = Object.fromEntries(countryGroupNames);
+  const countryGroupNameList = [...countryGroupNames.values()];
+  const countryGroupMembers = new Map<CountryGroupCountry, string[]>();
+  for (const country of selectedCountries) {
+    countryGroupMembers.set(country, []);
+  }
+  for (const node of nodes) {
+    // 信息节点不参与任何测速组
+    if (isSubscriptionInfoNodeName(node.name)) continue;
+    const country = readNodeEgressCountry(node);
+    if (!country) continue;
+    countryGroupMembers.get(country)?.push(node.name);
+  }
   const policyTargets = (...targets: unknown[]) => {
     const out: string[] = [];
     const seen = new Set<string>();
@@ -185,6 +219,7 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
     ? fallbackTargets(
         selectTarget,
         autoTarget,
+        ...countryGroupNameList,
         "DIRECT",
         "REJECT",
         ...customGroupNames,
@@ -203,6 +238,7 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
     "REJECT",
     autoTarget,
     selectTarget,
+    ...countryGroupNameList,
     ...filteredNodeNames,
     ...PROXY_GROUP_MODULES.filter((module) => enabledSet.has(module.id)).map((module) => moduleNames[module.id]),
     ...customGroupNames,
@@ -219,6 +255,7 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
       nodes,
       moduleNames,
       customProxyGroups: activeCustomProxyGroups,
+      countryGroupNames: countryGroupNameRecord,
       advanced,
       self,
     }).proxyNames;
@@ -250,6 +287,7 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
         if (module.id === "select") {
           const defaultProxies = fallbackTargets(
             autoTarget,
+            ...countryGroupNameList,
             "DIRECT",
             "REJECT",
             ...nodeNames
@@ -471,6 +509,25 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
     for (const customGroup of inlineCustomProxyGroups) {
       groups.push(createCustomProxyGroup(customGroup));
     }
+  }
+
+  // 国家组：有成员时生成自动测速组；无成员时保留组名并只含 REJECT，避免流量被改道到其它国家
+  const generatedCountryGroups: ProxyGroup[] = [];
+  for (const [country, name] of countryGroupNames) {
+    const members = countryGroupMembers.get(country) ?? [];
+    generatedCountryGroups.push(
+      members.length > 0
+        ? createGeneratedProxyGroup(name, "url-test", members, undefined, {})
+        : { name, type: "select", proxies: ["REJECT"] }
+    );
+  }
+
+  if (generatedCountryGroups.length > 0) {
+    const autoIndex = autoTarget ? groups.findIndex((group) => group.name === autoTarget) : -1;
+    const selectIndex = selectTarget ? groups.findIndex((group) => group.name === selectTarget) : -1;
+    const anchor = autoIndex >= 0 ? autoIndex : selectIndex;
+    const insertAt = anchor >= 0 ? anchor + 1 : 0;
+    groups.splice(insertAt, 0, ...generatedCountryGroups);
   }
 
   return groups;

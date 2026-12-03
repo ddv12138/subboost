@@ -52,6 +52,8 @@ export function memberKindLabel(member: ResolvedMember): string {
       return "内置组";
     case "custom":
       return "自定义组";
+    case "country":
+      return "国家组";
     case "direct":
       return "直连";
     case "reject":

@@ -32,6 +32,8 @@ export function getProxyGroupMemberKey(member: ProxyGroupMemberRef): string {
       return `module:${member.id}`;
     case "custom":
       return `custom:${member.id}`;
+    case "country":
+      return `country:${member.country}`;
     case "direct":
       return "direct:DIRECT";
     case "reject":

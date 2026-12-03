@@ -23,6 +23,8 @@ describe("resolveProxyGroupMembers", () => {
     expect(normalizeProxyGroupMemberRef({ kind: "node", name: " Node A " })).toEqual({ kind: "node", name: "Node A" });
     expect(normalizeProxyGroupMemberRef({ kind: "module", id: " auto " })).toEqual({ kind: "module", id: "auto" });
     expect(normalizeProxyGroupMemberRef({ kind: "custom", id: " media " })).toEqual({ kind: "custom", id: "media" });
+    expect(normalizeProxyGroupMemberRef({ kind: "country", country: " US " })).toEqual({ kind: "country", country: "us" });
+    expect(normalizeProxyGroupMemberRef({ kind: "country", country: " " })).toBeNull();
     expect(normalizeProxyGroupMemberRef({ kind: "direct" })).toEqual({ kind: "direct" });
     expect(normalizeProxyGroupMemberRef({ kind: "reject" })).toEqual({ kind: "reject" });
     expect(normalizeProxyGroupMemberRef(null)).toBeNull();
