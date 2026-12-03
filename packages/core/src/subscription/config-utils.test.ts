@@ -779,4 +779,22 @@ describe("subscription config utils", () => {
     expect(options.proxyGroupNameOverrides).toEqual({ cn: "China" });
     expect(options.proxyGroupOrder).toEqual(["cn", "cn"]);
   });
+
+  it("carries country group settings into generate options", () => {
+    const enabled = buildGenerateOptionsFromConfig(
+      { countryGroups: { enabled: true, countries: ["US", "other", "jp", "jp", 1] } },
+      { nodes: [node()] }
+    );
+    expect(enabled.userConfig?.countryGroups).toEqual({ enabled: true, countries: ["us", "jp"] });
+
+    // 功能关闭时保留已保存的国家列表，重新开启后可恢复
+    const disabled = buildGenerateOptionsFromConfig(
+      { countryGroups: { enabled: false, countries: ["jp"] } },
+      { nodes: [node()] }
+    );
+    expect(disabled.userConfig?.countryGroups).toEqual({ enabled: false, countries: ["jp"] });
+
+    const missing = buildGenerateOptionsFromConfig({}, { nodes: [node()] });
+    expect(missing.userConfig?.countryGroups).toBeUndefined();
+  });
 });
