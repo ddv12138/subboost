@@ -6,13 +6,14 @@ import { Badge } from "@subboost/ui/components/ui/badge";
 import { Button } from "@subboost/ui/components/ui/button";
 import { Input } from "@subboost/ui/components/ui/input";
 import { cn } from "@subboost/ui/lib/utils";
-import { PROXY_GROUP_MODULES, generateProxyGroups } from "@subboost/core/generator/proxy-groups";
+import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
 import { REGION_PRESETS } from "@subboost/core/proxy-group-advanced";
 import { getProxyGroupMemberKey } from "@subboost/core/proxy-group-targets";
 import { getNodeSourceIds } from "@subboost/core/subscription/node-source-state";
 import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
 import type {
+  CountryGroupCountry,
   CustomProxyGroup,
   NodeRegion,
   ProxyGroupAdvancedConfig,
@@ -20,6 +21,7 @@ import type {
 } from "@subboost/core/types/config";
 import type { ParsedNode } from "@subboost/core/types/node";
 import { useConfigStore } from "@subboost/ui/store/config-store";
+import { computeGeneratedConfigPreview } from "@subboost/ui/store/config-store/generated-yaml";
 
 type AdvancedTarget = {
   kind: "module" | "custom";
@@ -32,6 +34,9 @@ export type ResolvedMember = {
   ref: ProxyGroupMemberRef;
   name: string;
   kind: ProxyGroupMemberRef["kind"];
+  /** 国家组成员数量（不含 REJECT）；空组时用于界面提示。 */
+  memberCount?: number;
+  empty?: boolean;
 };
 
 export function normalizeList<T>(value: readonly T[] | undefined): T[] {
@@ -67,6 +72,7 @@ export function buildMemberFromName(
     nodes: ParsedNode[];
     moduleNames: Record<string, string>;
     customProxyGroups: CustomProxyGroup[];
+    countryGroupNames?: Record<string, string>;
   },
 ): ResolvedMember | null {
   const trimmed = name.trim();
@@ -79,8 +85,10 @@ export function buildMemberFromName(
   else {
     const moduleEntry = Object.entries(options.moduleNames).find(([, moduleName]) => moduleName === trimmed);
     const customEntry = options.customProxyGroups.find((group) => group.name === trimmed);
+    const countryEntry = Object.entries(options.countryGroupNames ?? {}).find(([, groupName]) => groupName === trimmed);
     if (moduleEntry) ref = { kind: "module", id: moduleEntry[0] };
     else if (customEntry) ref = { kind: "custom", id: customEntry.id };
+    else if (countryEntry) ref = { kind: "country", country: countryEntry[0] as CountryGroupCountry };
   }
 
   if (!ref) return null;
@@ -166,38 +174,69 @@ export function ProxyGroupAdvancedPanel({
   rulesCount: number;
   rulesContent: React.ReactNode;
 }) {
+  const state = useConfigStore();
   const {
-    nodes,
     sources,
-    enabledProxyGroups,
-    customProxyGroups,
-    customRuleSets,
-    proxyGroupAdvanced,
-    builtinRuleEdits,
-    proxyGroupNameOverrides,
-    testUrl,
-    testInterval,
-    ruleProviderBaseUrl,
-  } = useConfigStore();
+    enabledProxyGroups = [],
+    customProxyGroups = [],
+    proxyGroupNameOverrides = {},
+  } = state;
   const [draggingKey, setDraggingKey] = React.useState<string | null>(null);
   const activeCustomProxyGroups = React.useMemo(
     () => customProxyGroups.filter((group) => group.enabled !== false),
     [customProxyGroups],
   );
-  const previewEnabledProxyGroups = React.useMemo(() => {
-    if (target.kind !== "module" || enabledProxyGroups.includes(target.id)) return enabledProxyGroups;
-    return [...enabledProxyGroups, target.id];
-  }, [enabledProxyGroups, target.id, target.kind]);
-  const previewCustomProxyGroups = React.useMemo(() => {
-    if (target.kind !== "custom") return customProxyGroups;
-    return customProxyGroups.map((group) =>
-      group.id === target.id && group.enabled === false ? { ...group, enabled: true } : group,
-    );
-  }, [customProxyGroups, target.id, target.kind]);
 
+  // 面板与 YAML 共用最终生成结果；目标组临时启用只影响这次预览，不改写编辑器状态
+  const previewState = React.useMemo(() => {
+    const nextEnabledProxyGroups =
+      target.kind === "module" && !enabledProxyGroups.includes(target.id)
+        ? [...enabledProxyGroups, target.id]
+        : enabledProxyGroups;
+    const nextCustomProxyGroups =
+      target.kind === "custom"
+        ? customProxyGroups.map((group) =>
+            group.id === target.id && group.enabled === false ? { ...group, enabled: true } : group,
+          )
+        : customProxyGroups;
+    if (
+      nextEnabledProxyGroups === enabledProxyGroups &&
+      nextCustomProxyGroups === customProxyGroups
+    ) {
+      return state;
+    }
+    return {
+      ...state,
+      enabledProxyGroups: nextEnabledProxyGroups,
+      customProxyGroups: nextCustomProxyGroups,
+    };
+  }, [customProxyGroups, enabledProxyGroups, state, target.id, target.kind]);
+
+  const generatedPreview = React.useMemo(
+    () => computeGeneratedConfigPreview(previewState),
+    [previewState],
+  );
+  const countryGroupNames = generatedPreview.countryGroupNames;
+  const countryGroupStats = React.useMemo(() => {
+    const stats = new Map<string, { memberCount: number; empty: boolean }>();
+    for (const [country, name] of Object.entries(countryGroupNames)) {
+      const group = generatedPreview.proxyGroups.find((item) => item.name === name);
+      const members = Array.isArray(group?.proxies) ? group.proxies.filter((member) => member !== "REJECT") : [];
+      stats.set(`country:${country}`, { memberCount: members.length, empty: members.length === 0 });
+    }
+    return stats;
+  }, [countryGroupNames, generatedPreview.proxyGroups]);
+  const decorateMember = React.useCallback(
+    (member: ResolvedMember): ResolvedMember => {
+      if (member.kind !== "country") return member;
+      const stats = countryGroupStats.get(member.key);
+      return stats ? { ...member, ...stats } : member;
+    },
+    [countryGroupStats],
+  );
   const activeNodes = React.useMemo(
-    () => nodes.filter((node) => !isSubscriptionInfoNodeName(node.name)),
-    [nodes],
+    () => generatedPreview.outputNodes.filter((node) => !isSubscriptionInfoNodeName(node.name)),
+    [generatedPreview.outputNodes],
   );
   const moduleNames = React.useMemo(
     () =>
@@ -210,34 +249,11 @@ export function ProxyGroupAdvancedPanel({
     [proxyGroupNameOverrides],
   );
 
-  const generatedProxyNames = React.useMemo(() => {
-    if (nodes.length === 0) return [];
-    const generated = generateProxyGroups({
-      nodes,
-      enabledModules: previewEnabledProxyGroups,
-      ruleProviderBaseUrl,
-      testUrl,
-      testInterval,
-      customProxyGroups: previewCustomProxyGroups,
-      customRuleSets,
-      proxyGroupAdvanced,
-      builtinRuleEdits,
-      proxyGroupNameOverrides,
-    });
-    return generated.find((group) => group.name === target.name)?.proxies ?? [];
-  }, [
-    nodes,
-    previewEnabledProxyGroups,
-    ruleProviderBaseUrl,
-    testUrl,
-    testInterval,
-    previewCustomProxyGroups,
-    customRuleSets,
-    proxyGroupAdvanced,
-    builtinRuleEdits,
-    proxyGroupNameOverrides,
-    target.name,
-  ]);
+  const generatedProxyNames = React.useMemo(
+    () =>
+      generatedPreview.proxyGroups.find((group) => group.name === target.name)?.proxies ?? [],
+    [generatedPreview.proxyGroups, target.name],
+  );
 
   const candidateMembers = React.useMemo(() => {
     const rawNames = [
@@ -246,31 +262,58 @@ export function ProxyGroupAdvancedPanel({
       ...activeNodes.map((node) => node.name),
       ...PROXY_GROUP_MODULES.filter((module) => enabledProxyGroups.includes(module.id)).map((module) => moduleNames[module.id]),
       ...activeCustomProxyGroups.map((group) => group.name),
+      ...Object.values(countryGroupNames),
     ];
     const out: ResolvedMember[] = [];
     const seen = new Set<string>();
     for (const rawName of rawNames) {
       if (typeof rawName !== "string" || !rawName.trim()) continue;
-      const member = buildMemberFromName(rawName, { nodes: activeNodes, moduleNames, customProxyGroups: activeCustomProxyGroups });
+      const member = buildMemberFromName(rawName, {
+        nodes: activeNodes,
+        moduleNames,
+        customProxyGroups: activeCustomProxyGroups,
+        countryGroupNames,
+      });
       if (!member || seen.has(member.key)) continue;
       if (member.key === `${target.kind}:${target.id}`) continue;
       seen.add(member.key);
-      out.push(member);
+      out.push(decorateMember(member));
     }
     return out;
-  }, [activeCustomProxyGroups, activeNodes, enabledProxyGroups, moduleNames, target.id, target.kind]);
+  }, [
+    activeCustomProxyGroups,
+    activeNodes,
+    countryGroupNames,
+    decorateMember,
+    enabledProxyGroups,
+    moduleNames,
+    target.id,
+    target.kind,
+  ]);
 
   const includedMembers = React.useMemo(() => {
     const out: ResolvedMember[] = [];
     const seen = new Set<string>();
     for (const name of generatedProxyNames) {
-      const member = buildMemberFromName(name, { nodes: activeNodes, moduleNames, customProxyGroups: activeCustomProxyGroups });
+      const member = buildMemberFromName(name, {
+        nodes: activeNodes,
+        moduleNames,
+        customProxyGroups: activeCustomProxyGroups,
+        countryGroupNames,
+      });
       if (!member || seen.has(member.key)) continue;
       seen.add(member.key);
-      out.push(member);
+      out.push(decorateMember(member));
     }
     return out;
-  }, [activeCustomProxyGroups, activeNodes, generatedProxyNames, moduleNames]);
+  }, [
+    activeCustomProxyGroups,
+    activeNodes,
+    countryGroupNames,
+    decorateMember,
+    generatedProxyNames,
+    moduleNames,
+  ]);
 
   const excludedMembers = React.useMemo(() => {
     const included = new Set(includedMembers.map((member) => member.key));
@@ -440,7 +483,16 @@ export function ProxyGroupAdvancedPanel({
                   <div className="truncate text-white/75" title={memberLabel(member)}>
                     {memberLabel(member)}
                   </div>
-                  <div className="text-[10px] text-white/35">{memberKindLabel(member)}</div>
+                  <div className="text-[10px] text-white/35">
+                    {memberKindLabel(member)}
+                    {member.kind === "country" && (
+                      <span className={member.empty ? "ml-1 text-amber-300/80" : "ml-1 text-emerald-300/80"}>
+                        {member.empty
+                          ? "空组：仅 REJECT"
+                          : `国家组成员：${member.memberCount ?? 0} 个`}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <Button
                   type="button"
@@ -472,7 +524,15 @@ export function ProxyGroupAdvancedPanel({
                     key={member.key}
                     type="button"
                     className="inline-flex max-w-full items-center gap-1 rounded border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-white/55 transition-colors hover:border-emerald-400/30 hover:bg-emerald-500/10 hover:text-emerald-100"
-                    title={memberLabel(member)}
+                    title={
+                      member.kind === "country"
+                        ? `${memberLabel(member)} · ${
+                            member.empty
+                              ? "空组：仅 REJECT"
+                              : `国家组成员：${member.memberCount ?? 0} 个`
+                          }`
+                        : memberLabel(member)
+                    }
                     onClick={() => enableMember(member)}
                   >
                     <Plus className="h-3 w-3" />

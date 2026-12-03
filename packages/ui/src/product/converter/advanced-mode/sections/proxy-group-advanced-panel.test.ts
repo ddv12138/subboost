@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   buttons: [] as any[],
   inputs: [] as any[],
   store: {} as Record<string, any>,
+  preview: {} as Record<string, any>,
 }));
 
 vi.mock("lucide-react", () => ({
@@ -39,6 +40,10 @@ vi.mock("@subboost/ui/lib/utils", () => ({
 
 vi.mock("@subboost/ui/store/config-store", () => ({
   useConfigStore: () => mocks.store,
+}));
+
+vi.mock("@subboost/ui/store/config-store/generated-yaml", () => ({
+  computeGeneratedConfigPreview: () => mocks.preview,
 }));
 
 import {
@@ -93,6 +98,16 @@ describe("ProxyGroupAdvancedPanel", () => {
       testUrl: "https://cp.example",
       testInterval: 300,
       ruleProviderBaseUrl: "https://rules.example",
+    };
+    mocks.preview = {
+      outputNodes: mocks.store.nodes,
+      proxyGroups: [
+        { name: "Media", type: "select", proxies: ["DIRECT", "US Source", "Japan Source"] },
+      ],
+      availablePolicyTargets: [],
+      fallbackPolicyTarget: "",
+      countryGroupNames: {},
+      error: null,
     };
   });
 
@@ -182,6 +197,11 @@ describe("ProxyGroupAdvancedPanel", () => {
       enabledProxyGroups: ["auto"],
       customProxyGroups: [],
     };
+    mocks.preview = {
+      ...mocks.preview,
+      outputNodes: mocks.store.nodes,
+      proxyGroups: [],
+    };
 
     const html = renderToStaticMarkup(
       React.createElement(ProxyGroupAdvancedPanel, {
@@ -205,6 +225,13 @@ describe("ProxyGroupAdvancedPanel", () => {
       enabledProxyGroups: [],
       customProxyGroups: [],
       proxyGroupAdvanced: {},
+    };
+    mocks.preview = {
+      ...mocks.preview,
+      outputNodes: mocks.store.nodes,
+      proxyGroups: [
+        { name: "⚡ Auto", type: "url-test", proxies: ["US Source", "Japan Source"] },
+      ],
     };
 
     const html = renderToStaticMarkup(
@@ -306,5 +333,41 @@ describe("ProxyGroupAdvancedPanel", () => {
       { kind: "node", name: "Old" },
     ]);
     expect(insertMemberAfterProtected(resolved, { kind: "node", name: "Old" })).toEqual(existing);
+  });
+
+  it("uses final generated nodes and shows country group members", () => {
+    mocks.store.nodes = [
+      withNodeSourceId(node("Editor Only"), "source-a"),
+      withNodeSourceId(node("US Source"), "source-a"),
+    ];
+    mocks.preview = {
+      outputNodes: [withNodeSourceId(node("US Source"), "source-a")],
+      proxyGroups: [
+        { name: "Media", type: "select", proxies: ["US Source", "🇺🇸 美国自动"] },
+        { name: "🇺🇸 美国自动", type: "url-test", proxies: ["US Source"] },
+        { name: "🇯🇵 日本自动", type: "select", proxies: ["REJECT"] },
+      ],
+      availablePolicyTargets: ["US Source", "🇺🇸 美国自动", "🇯🇵 日本自动", "DIRECT", "REJECT"],
+      fallbackPolicyTarget: "Media",
+      countryGroupNames: { us: "🇺🇸 美国自动", jp: "🇯🇵 日本自动" },
+      error: null,
+    };
+
+    const html = renderToStaticMarkup(
+      React.createElement(ProxyGroupAdvancedPanel, {
+        target: { kind: "custom", id: "media", name: "Media" },
+        advanced: {},
+        onChange: vi.fn(),
+        rulesCount: 0,
+        rulesContent: React.createElement("div", null, "rules-content"),
+      }),
+    );
+
+    expect(html).toContain("US Source");
+    expect(html).toContain("🇺🇸 美国自动");
+    expect(html).toContain("国家组");
+    expect(html).toContain("国家组成员：1 个");
+    expect(html).toContain("空组：仅 REJECT");
+    expect(html).not.toContain("Editor Only");
   });
 });

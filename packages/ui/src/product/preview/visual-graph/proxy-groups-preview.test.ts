@@ -151,6 +151,45 @@ describe("ProxyGroupsPreview", () => {
     expect(html).toContain("稳定分配");
   });
 
+  it("renders country group member counts and empty-group state", () => {
+    const countryGroups: VisualDisplayGroup[] = [
+      {
+        id: "country:us",
+        name: "🇺🇸 美国自动",
+        emoji: "🇺🇸",
+        groupType: "url-test",
+        category: "custom",
+        rules: [],
+        country: { code: "us", memberCount: 2, empty: false },
+      },
+      {
+        id: "country:jp",
+        name: "🇯🇵 日本自动",
+        emoji: "🇯🇵",
+        groupType: "select",
+        category: "custom",
+        rules: [],
+        country: { code: "jp", memberCount: 0, empty: true },
+      },
+    ];
+
+    const html = renderPreview({
+      displayGroups: countryGroups,
+      expandedGroups: new Set(),
+      draggingGroupId: null,
+      dragOverGroup: null,
+      defaultProxyByGroupName: new Map([
+        ["🇺🇸 美国自动", "US 01"],
+        ["🇯🇵 日本自动", "REJECT"],
+      ]),
+    });
+
+    expect(html).toContain("国家组成员：2 个");
+    expect(html).toContain("空组：仅 REJECT");
+    expect(html).toContain("默认：01");
+    expect(html).toContain("默认：拒绝");
+  });
+
   it("renders vertical dialer and empty relay/target states", () => {
     const html = renderPreview({
       displayGroups: [

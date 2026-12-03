@@ -24,6 +24,11 @@ export type VisualDisplayGroup = {
   strategy?: string;
   category: string;
   rules: Array<{ id: string; name: string; behavior: string }>;
+  country?: {
+    code: string;
+    memberCount: number;
+    empty: boolean;
+  };
   dialer?: {
     relayNodes: string[];
     targetNodes: string[];
@@ -325,6 +330,18 @@ export function ProxyGroupsPreview({
                   <span className="text-[10px] text-amber-200/80">
                     中转节点: {relayNodes.length} · 落地节点:{" "}
                     {targetNodes.length}
+                  </span>
+                )}
+                {group.country && (
+                  <span
+                    className={cn(
+                      "text-[10px]",
+                      group.country.empty ? "text-amber-200/80" : "text-emerald-200/80",
+                    )}
+                  >
+                    {group.country.empty
+                      ? "空组：仅 REJECT"
+                      : `国家组成员：${group.country.memberCount} 个`}
                   </span>
                 )}
               </span>

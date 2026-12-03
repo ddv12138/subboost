@@ -84,7 +84,8 @@ vi.mock("@subboost/ui/components/ui/input", () => ({
   },
 }));
 vi.mock("@subboost/ui/components/ui/toaster", () => ({ toast: mocks.toast }));
-vi.mock("@subboost/core/generator/proxy-groups", () => ({
+vi.mock("@subboost/core/generator/proxy-groups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@subboost/core/generator/proxy-groups")>()),
   CATEGORY_INFO: {
     core: { name: "核心", order: 1 },
     service: { name: "服务", order: 1.5 },

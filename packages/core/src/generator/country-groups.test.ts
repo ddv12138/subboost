@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateClashConfig } from "./index";
+import { generateClashConfig, generateClashConfigResult } from "./index";
 import { buildGeneratedRuleEntries } from "./rules";
 import { generateProxyGroups } from "./proxy-groups";
 import type { CustomProxyGroup } from "@subboost/core/types/config";
@@ -218,6 +218,41 @@ describe("country group generator", () => {
     expect((config["proxy-groups"] ?? []).find((group) => group.name === "🇺🇸 美国自动")?.proxies).toEqual([
       "US 01",
     ]);
+  });
+
+  it("returns the final output nodes, groups, targets, and country names for previews", () => {
+    const result = generateClashConfigResult({
+      nodes: [
+        withLatency(usNode("US 01"), 400),
+        withLatency(ssNode("HK 01"), 10),
+        jpNode("🇯🇵 日本自动"),
+      ],
+      customProxyGroups: [customGroup("custom-jp", "🇯🇵 日本自动")],
+      userConfig: {
+        dnsYaml: "",
+        countryGroups: { enabled: true, countries: ["us", "jp"] },
+      },
+      speedTest: { enabled: true, maxOutputNodes: 1, timeout: 1000, concurrency: 10 },
+    });
+
+    expect(result.outputNodes.map((node) => node.name)).toEqual(["HK 01", "US 01", "🇯🇵 日本自动"]);
+    expect(result.proxyGroups).toEqual(result.config["proxy-groups"]);
+    expect(result.countryGroupNames).toEqual({
+      us: "🇺🇸 美国自动",
+      jp: "🇯🇵 日本自动 (2)",
+    });
+    expect(result.availablePolicyTargets).toEqual(
+      expect.arrayContaining([
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动 (2)",
+        "US 01",
+        "HK 01",
+        "🇯🇵 日本自动",
+        "DIRECT",
+        "REJECT",
+      ])
+    );
+    expect(result.fallbackPolicyTarget).toBeTruthy();
   });
 
   it("keeps the global cap when country groups are disabled", () => {
