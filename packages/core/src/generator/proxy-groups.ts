@@ -243,12 +243,15 @@ export function generateProxyGroups(options: GenerateOptions): ProxyGroup[] {
   for (const country of selectedCountries) {
     countryGroupMembers.set(country, []);
   }
-  for (const node of nodes) {
-    // 信息节点不参与任何测速组
-    if (isSubscriptionInfoNodeName(node.name)) continue;
-    const country = readNodeEgressCountry(node, countryEgress);
-    if (!country) continue;
-    countryGroupMembers.get(country)?.push(node.name);
+  // 没有勾选国家时不做任何出口判定：生成在编辑器里会反复执行，避免无谓的身份键计算
+  if (selectedCountries.length > 0) {
+    for (const node of nodes) {
+      // 信息节点不参与任何测速组
+      if (isSubscriptionInfoNodeName(node.name)) continue;
+      const country = readNodeEgressCountry(node, countryEgress);
+      if (!country) continue;
+      countryGroupMembers.get(country)?.push(node.name);
+    }
   }
   const policyTargets = (...targets: unknown[]) => {
     const out: string[] = [];
