@@ -45,6 +45,10 @@ vi.mock("@subboost/server-core/subscription", () => ({
   resolveSubscriptionAutoUpdateState: mocks.resolveSubscriptionAutoUpdateState,
 }));
 vi.mock("./crypto", () => ({ encryptJson: mocks.encryptJson }));
+vi.mock("./egress-detection-service", () => ({
+  isEgressDetectionEnabled: vi.fn(() => false),
+  scheduleSubscriptionEgressDetection: vi.fn(),
+}));
 vi.mock("./prisma", () => ({ prisma: mocks.prisma }));
 vi.mock("./subscription-service", () => ({
   buildSubscriptionCacheExpiry: mocks.buildSubscriptionCacheExpiry,

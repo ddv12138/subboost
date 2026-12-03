@@ -35,12 +35,18 @@ describe("probeNodeEgress", () => {
         : { ip: "198.51.100.4", country: "jp", family };
     const harness = deps(probe);
 
-    const { results } = await probeNodeEgress({
+    const { results, nodes } = await probeNodeEgress({
       nodes: [tokyo, osaka],
       now: Date.UTC(2026, 4, 18),
       deps: harness.value,
     });
 
+    expect((nodes[0] as any)._meta.egress).toMatchObject({
+      status: "ok",
+      ip: "203.0.113.7",
+      country: "jp",
+      checkedAt: Date.UTC(2026, 4, 18),
+    });
     expect(results).toEqual([
       {
         name: tokyo.name,

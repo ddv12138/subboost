@@ -1,4 +1,5 @@
 import { runLocalSubscriptionAutoUpdate, refreshLocalRuleIndex } from "@local/lib/local-cron-jobs";
+import { runLocalEgressSweep } from "@local/lib/egress-detection-service";
 
 const SUBSCRIPTION_SWEEP_INTERVAL_MS = 6 * 60 * 1000;
 const RULE_INDEX_CHECK_INTERVAL_MS = 60 * 60 * 1000;
@@ -6,6 +7,7 @@ const RULE_INDEX_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 export type LocalSchedulerDependencies = {
   runRuleIndexRefresh: () => Promise<unknown>;
   runSubscriptionUpdate: () => Promise<unknown>;
+  runEgressSweep?: () => Promise<unknown>;
   now?: () => number;
   logger?: Pick<Console, "info" | "error">;
 };
@@ -39,6 +41,15 @@ export function createLocalScheduler(dependencies: LocalSchedulerDependencies): 
       logger.error("[local-scheduler] subscription sweep failed", error);
     }
 
+    if (!stopped && dependencies.runEgressSweep) {
+      try {
+        const result = await dependencies.runEgressSweep();
+        logger.info("[local-scheduler] egress sweep completed", result);
+      } catch (error) {
+        logger.error("[local-scheduler] egress sweep failed", error);
+      }
+    }
+
     if (!stopped) {
       timer = setTimeout(() => void runCycle(), SUBSCRIPTION_SWEEP_INTERVAL_MS);
       timer.unref?.();
@@ -65,5 +76,6 @@ export function startLocalScheduler(): void {
   stopScheduler = createLocalScheduler({
     runRuleIndexRefresh: refreshLocalRuleIndex,
     runSubscriptionUpdate: runLocalSubscriptionAutoUpdate,
+    runEgressSweep: runLocalEgressSweep,
   });
 }
