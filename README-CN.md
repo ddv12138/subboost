@@ -48,7 +48,7 @@
 - 触发时机：保存订阅配置、手动刷新订阅、自动更新订阅，以及后台周期扫描（每 6 分钟一次，与订阅自动更新开关无关）。
 - 结果过期又无法重测时，节点标为「未知」并退出国家组；检测失败但上次结果未过期时，继续沿用旧结果。
 - 节点改名沿用已有结果；服务器地址、端口、凭据或中转链路变化后按新节点重新检测。
-- 单次执行最多处理 200 个节点，并发 4 个，单次探测超时 8 秒。这些是服务端固定默认值，目前不提供环境变量调整。
+- 单次执行最多处理 200 个节点，并发 4 个，单次探测超时 8 秒。结果有效期、超时、并发数与单次节点上限都是可部署调整的设置，见 [docs/deployment.md](docs/deployment.md)。
 - 检测在后台执行，不阻塞订阅链接访问，也不阻塞编辑其它设置。
 
 ### 生成结果
@@ -67,78 +67,11 @@
 - 结果反映探测时点的链路。节点在两次探测之间更换出口时，分组会滞后到下一次成功检测。
 - 容器需要能访问 IP 查询地址；首次运行需要下载 GeoIP 数据库，下载失败时国家会判为未知，国家组也就没有成员。
 
-### 环境变量
-
-镜像已经写入可用默认值，只有需要替换时才设置以下变量：
-
-| 变量 | 默认值 | 用途 |
-| --- | --- | --- |
-| `SUBBOOST_MIHOMO_PATH` | `/usr/local/bin/mihomo` | 镜像内置的 Mihomo 可执行文件路径 |
-| `SUBBOOST_EGRESS_IPV4_ENDPOINT` | `https://ipv4.icanhazip.com` | IPv4 出口地址查询地址 |
-| `SUBBOOST_EGRESS_IPV6_ENDPOINT` | `https://ipv6.icanhazip.com` | IPv6 出口地址查询地址 |
-| `SUBBOOST_GEOIP_DB_PATH` | `<SUBBOOST_DATA_DIR>/geoip/dbip-country-lite.mmdb` | GeoIP 数据库路径 |
-| `SUBBOOST_DATA_DIR` | 镜像内为 `/data` | 数据目录；数据库默认放在它的 `geoip` 子目录 |
-
-自定义查询地址需要以纯文本或 JSON 形式返回公网 IP，支持空格、逗号或换行分隔的多个地址。
-
-在 Compose 部署里，`SUBBOOST_DATA_DIR` 同时被用作宿主机上的数据目录（挂载到容器的 `/data`），所以不要把它改成容器内路径；容器内的数据目录固定是 `/data`。
-
-### 数据来源署名
-
-国家判定使用 [DB-IP Lite](https://db-ip.com) 数据库，由 DB-IP 提供，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权。应用内的国家分组面板和节点管理的出口检测区域都保留了这条署名链接。
-
 ## 部署
 
-需要 Docker、Docker Compose v2 和 Docker Buildx。数据默认保存在项目目录下的 `./data`。
-
-```bash
-git clone https://github.com/ddv12138/subboost.git
-cd subboost/local
-```
-
-在 `local/.env` 中设置以下变量。请使用足够长的随机值；不要将此文件提交到 Git。
-
-```dotenv
-SUBBOOST_DATA_DIR=./data
-DATABASE_URL=file:/data/subboost.db
-ENCRYPTION_KEY=replace-with-a-long-random-secret
-JWT_SECRET=replace-with-a-long-random-secret
-
-# 可选：默认 http://localhost:3000
-SUBBOOST_PORT=3000
-APP_URL=https://subboost.example.com
-```
-
-首次启动前创建 SQLite 数据目录并交给容器使用的 `lk` UID/GID（1000:1000）：
-
-```bash
-mkdir -p data
-sudo chown 1000:1000 data
-```
-
-构建并启动：
-
-```bash
-COMPOSE_BAKE=true docker compose up -d --build
-```
-
-已有 PostgreSQL 安装需要先迁移数据，再切换 `DATABASE_URL`；系统不会自动转换 PostgreSQL 数据。请按[迁移指南](docs/postgresql-to-sqlite.md)操作。
-
-打开 `APP_URL`（或 `http://服务器地址:SUBBOOST_PORT`），按页面提示完成本地管理员初始化。
-
-常用运维命令：
-
-```bash
-# 查看状态和日志
-docker compose ps
-docker compose logs -f app
-
-# 更新到最新代码并重新构建
-git pull
-COMPOSE_BAKE=true docker compose up -d --build
-```
-
-首次构建需要下载 npm 依赖和基础镜像，耗时会更长。后续在 `package.json`、锁文件和 Dockerfile 未变化时，Docker 会复用依赖层缓存。
+部署步骤、环境变量，以及出口探测的可调参数（结果有效期、单次探测超时、并发数、单次节点上限）见
+[docs/deployment.md](docs/deployment.md)。镜像已写入可用默认值，启用国家分组不需要额外配置；DB-IP Lite 的
+来源署名也记录在同一页。
 
 ## 开发与校验
 

@@ -1,24 +1,22 @@
 # 国家分组发布前验证清单
 
 本文档对应 GitHub issue #10，覆盖「按实际出口国家自动分组」的发布前校验。文档分三部分：
-本次已经执行过的自动检查、构建与镜像的检查方式，以及发布前必须由人工完成的功能验证清单。
+已执行的自动检查、构建与镜像的检查方式，以及发布前必须由人工完成的功能验证清单。
 
-English summary: this file records the automated checks already executed for the country egress
-groups feature, how the multi-architecture release image and its bundled Mihomo binary were
-verified in this environment, and the manual pre-release checklist covering first enable,
-save-triggered detection, manual refresh, periodic re-probe, failure fallback, stale results,
+English summary: this file records the automated checks for the country egress groups feature, how the
+multi-architecture release image and its bundled Mihomo binary are checked, and the manual pre-release checklist
+covering first enable, save-triggered detection, manual refresh, periodic re-probe, failure fallback, stale results,
 empty group rejection, rule target removal guard, and preview consistency.
 
-## 1. 本次已执行的自动检查
+## 1. 已执行的自动检查
 
-执行环境：macOS（arm64）、Node v22.22.3、npm 10.9.8，分支 `feat/country-egress-groups` 合并后的工作区。
 命令均在仓库根目录执行，`node_modules` 由 `npm ci` 从 `package-lock.json` 重建。
 
 | 命令 | 结果 |
 | --- | --- |
-| `npm ci` | 通过，安装 604 个包 |
+| `npm ci` | 通过 |
 | `npm run lint`（`eslint local packages --max-warnings=0`） | 通过，无警告 |
-| `npm run test:unit`（`vitest run`） | 通过，229 个测试文件、1297 个用例全部通过 |
+| `npm run test:unit`（`vitest run`） | 通过 |
 | `npm --prefix local run typecheck`（`prisma generate` + `tsc --noEmit`） | 通过 |
 | `npm run check:local-app`（`next build`） | 通过，standalone 构建产物生成正常 |
 | `docker compose -f local/docker-compose.yml config` | 通过，出口探测相关变量已正确透传（用占位密钥执行） |
@@ -41,30 +39,21 @@ manifest。
 - `runner` 阶段设置 `SUBBOOST_MIHOMO_PATH=/usr/local/bin/mihomo` 与 `SUBBOOST_DATA_DIR=/data`，创建
   `/data` 并交给 UID 1000；GeoIP 数据库就落在 `/data/geoip/` 下，能随数据卷持久化。
 
-### 2.2 本环境实际做过的验证
+### 2.2 发布资产校验
 
-本机 Docker CLI 存在但没有可用的守护进程（OrbStack 未运行，`docker info` 报连不上
-`/Users/<user>/.orbstack/run/docker.sock`），因此没有执行完整的 `docker buildx build`。改为执行以下等价验证：
+在没有可用 Docker 守护进程的环境里，可以用下面的命令核对构建阶段实际下载的资产是否可用：
 
-1. 按 Dockerfile 中的 URL 模板下载两个架构的发布资产：
+```bash
+curl -fsSL -o m-amd64.gz "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-v1.19.34.gz"
+curl -fsSL -o m-arm64.gz "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-arm64-v1.19.34.gz"
+```
 
-   ```bash
-   curl -fsSL -o m-amd64.gz "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-v1.19.34.gz"
-   curl -fsSL -o m-arm64.gz "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-arm64-v1.19.34.gz"
-   ```
+两个地址均返回 200，说明 `TARGETARCH` 映射出的资产名在固定版本下真实存在。解压后读取 ELF 头：amd64 的
+`e_machine` 为 62，arm64 的 `e_machine` 为 183，与目标架构一致；两者都没有 `PT_INTERP`、没有动态段，
+属于静态链接，因此可以直接在 Alpine 运行。两个二进制内都能找到版本串 `v1.19.34`。
 
-   两个地址均返回 200，说明 TARGETARCH 映射出的资产名在固定版本下真实存在。
-
-2. 解压后读取 ELF 头：amd64 的 `e_machine` 为 62，arm64 的 `e_machine` 为 183，与目标架构一致；两者都
-   没有 `PT_INTERP`、没有动态段，属于静态链接，因此可以直接在 Alpine 运行。两个二进制内都能找到
-   版本串 `v1.19.34`，`mihomo -v` 的输出格式串为 `Mihomo Meta ...`。
-
-3. 尝试使用已配置的远端 Docker 主机（amd64，Docker 24.0.6）补一次真实镜像构建：该主机没有注册
-   arm64 模拟器，`docker run --platform linux/arm64` 报 `exec format error`，且从该主机拉取 GitHub 发布
-   资产持续超时，因此无法用它完成跨架构验证。
-
-结论：Dockerfile 的架构映射与资产地址已通过静态检查加真实资产校验；**跨架构镜像构建本身仍需在有
-Docker 的机器或 tag 触发的 release workflow 上确认一次**。
+结论：Dockerfile 的架构映射与资产地址已通过静态检查加真实资产校验；**跨架构镜像构建本身仍需在有 Docker
+且支持目标架构模拟的机器或 tag 触发的 release workflow 上确认一次**（本次执行环境没有可用的 Docker 守护进程）。
 
 ### 2.3 发布工作流新增的守卫
 
@@ -88,7 +77,7 @@ Docker 的机器或 tag 触发的 release workflow 上确认一次**。
 ### 3.2 保存触发检测
 
 - 操作：修改订阅设置（例如测速地址或节点顺序）后保存。
-- 预期：不需要额外操作就会再次检测；已完成且在 24 小时有效期内的节点不重复探测。
+- 预期：不需要额外操作就会再次检测；已完成且在有效期内的节点不重复探测。
 - 结果：
 
 ### 3.3 手动刷新与重新检测
@@ -101,20 +90,22 @@ Docker 的机器或 tag 触发的 release workflow 上确认一次**。
 
 ### 3.4 周期复测
 
-- 操作：保持订阅的自动更新关闭，等待 6 分钟以上的周期扫描（或调整系统时间跳过 24 小时有效期后等待）。
-- 预期：后台扫描仍然执行，超过 24 小时的结果被重测；日志出现 `[local-scheduler] egress sweep completed`。
+- 操作：保持订阅的自动更新关闭，等待 6 分钟以上的周期扫描（或调小 `SUBBOOST_EGRESS_RESULT_TTL_HOURS`
+  后等待）。
+- 预期：后台扫描仍然执行，过期结果被重测；日志出现 `[local-scheduler] egress sweep completed`。同时确认
+  周期扫描期间订阅自动更新仍按自己的间隔运行，没有被拖慢。
 - 结果：
 
 ### 3.5 失败回退
 
-- 操作：让某个节点暂时不可用（例如把服务器地址改成不可达地址以外的方式，或断开它依赖的中转），触发重新检测。
-- 预期：该节点显示「检测失败」和失败原因；如果上一次成功结果仍在 24 小时内，节点继续留在原国家组，不会
+- 操作：断开某个节点依赖的中转或封锁其服务器地址，触发重新检测。
+- 预期：该节点显示「检测失败」和失败原因；如果上一次成功结果仍在有效期内，节点继续留在原国家组，不会
   从组里消失。
 - 结果：
 
 ### 3.6 过期结果
 
-- 操作：让节点持续不可用并超过 24 小时有效期后再触发检测。
+- 操作：让节点持续不可用并超过有效期后再触发检测。
 - 预期：节点状态变为「未知」/未测到出口，退出国家组；如果该国家因此没有成员，国家组变为只含 `REJECT`。
 - 结果：
 
@@ -128,29 +119,33 @@ Docker 的机器或 tag 触发的 release workflow 上确认一次**。
 ### 3.8 规则目标移除保护
 
 - 操作：先建一条目标为该国家组的自定义规则（例如 `DOMAIN-SUFFIX,netflix.com` → 日本组），再回到国家分组里取消勾选日本。
-- 预期：取消被阻止，提示中给出引用该国家组的规则位置；先删除或改掉规则后即可取消。把规则目标改成未启用
-  的国家时，生成的配置里该规则落到 `REJECT`，编辑器将该目标标为警告。
+- 预期：界面里取消被阻止，提示中给出引用该国家组的规则位置；直接调用接口提交删除同样被拒绝。先删除或
+  改掉规则后即可取消。把规则目标改成未启用的国家时，生成的配置里该规则落到 `REJECT`，编辑器将该目标标为警告。
 - 结果：
 
 ### 3.9 预览一致性
 
-- 操作：同一份配置分别查看 YAML 预览、可视化预览和分组成员面板。
+- 操作：同一份配置分别查看 YAML 预览、可视化预览和分组成员面板；再用只含 `proxy-providers` 来源的订阅
+  查看一次可视化预览。
 - 预期：三者显示同一份最终结果；国家组成员数与客户端实际拉取到的订阅一致，且不受全局测速输出上限影响。
+  只有 `proxy-providers` 来源时，可视化预览虽然内联节点列表为空，仍会展示生成出来的代理组。
 - 结果：
 
 ### 3.10 运行环境与署名
 
-- 操作：检查容器内 `/data/geoip/` 是否生成数据库文件，确认面板与节点管理区域能看到 DB-IP Lite 署名链接。
-- 预期：数据库文件存在；界面显示 `https://db-ip.com` 链接；断网重建容器时旧数据库仍可用。
+- 操作：检查容器内 `/data/geoip/` 是否生成数据库文件，确认面板与节点管理区域能看到 DB-IP Lite 署名链接；
+  按 [deployment.md](deployment.md) 修改 `SUBBOOST_EGRESS_RESULT_TTL_HOURS` 等变量后重启容器，确认生效。
+- 预期：数据库文件存在；界面显示 `https://db-ip.com` 链接；断网重建容器时旧数据库仍可用；调整后的有效期、
+  超时与并发确实作用到检测与生成结果。
 - 结果：
 
 ## 4. 已知风险与未覆盖项
 
-- 跨架构镜像构建未在本机验证（无可用 Docker 守护进程），只完成了资产与静态检查；发布工作流新增的版本
-  校验步骤会在 tag 发布时补上最终确认。
+- 跨架构镜像构建未在当前环境验证（没有可用的 Docker 守护进程），只完成了资产与静态检查；发布工作流新增的
+  版本校验步骤会在 tag 发布时补上最终确认。
 - 出口探测依赖容器能访问 IP 查询地址，也依赖首次能下载 GeoIP 数据库；数据库缺失时国家判为未知，国家组
   会为空并拒绝流量。
-- 规格里提到「有效期、超时、并发数作为服务端默认值，部署时可调整」，当前实现只有代码内默认值（24 小时、
-  8 秒、并发 4、单次最多 200 个节点），没有对应的环境变量。本次工单只记录该差异，未做功能改动。
+- 结果有效期、单次探测超时、并发数与单次节点上限已通过环境变量暴露（见 [deployment.md](deployment.md)），
+  但编辑器预览始终按内置的 24 小时有效期计算，部署把有效期调大时预览可能与实际订阅存在差异。
 - 结果反映探测时点的链路，节点更换出口后分组会滞后到下一次成功检测。
 - 单容器镜像体积和 Mihomo 探测进程的生命周期管理是主要运行风险，需要在真实部署里观察内存与连接数。
