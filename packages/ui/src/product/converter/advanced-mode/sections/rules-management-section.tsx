@@ -12,7 +12,7 @@ import {
   type GeneratedRuleEntry,
 } from "@subboost/core/generator/rules";
 import { useConfigStore } from "@subboost/ui/store/config-store";
-import { buildCountryGroupNameMap } from "./proxy-group-rule-targets";
+import { computeGeneratedConfigPreview } from "@subboost/ui/store/config-store/generated-yaml";
 import { SectionHeader } from "../section-header";
 
 function clamp(value: number, min: number, max: number): number {
@@ -41,6 +41,7 @@ export function RulesManagementSection({
   isExpanded: boolean;
   onToggle: () => void;
 }) {
+  const state = useConfigStore();
   const {
     enabledProxyGroups,
     customRules,
@@ -51,24 +52,17 @@ export function RulesManagementSection({
     experimentalCnUseCnRuleSet,
     ruleOrder,
     setRuleOrder,
-    nodes = [],
     customProxyGroups = [],
-    countryGroups,
-  } = useConfigStore();
+  } = state;
   const [orderDrafts, setOrderDrafts] = React.useState<Record<string, string>>({});
   const allRulesMode = hasFullRuleOrderKeys(ruleOrder);
 
-  // 国家组目标按国家代码解析成当前组名；未启用的国家组会在列表里标注为「会被拒绝」
-  const countryGroupNames = React.useMemo(
-    () =>
-      buildCountryGroupNameMap({
-        nodes,
-        customProxyGroups,
-        proxyGroupNameOverrides,
-        countryGroups,
-      }),
-    [countryGroups, customProxyGroups, nodes, proxyGroupNameOverrides]
+  // 规则管理与 YAML 共用最终生成结果：目标名、可用目标和缺失国家组提示保持一致
+  const generatedPreview = React.useMemo(
+    () => computeGeneratedConfigPreview(state),
+    [state]
   );
+  const { availablePolicyTargets, countryGroupNames, fallbackPolicyTarget } = generatedPreview;
 
   const entries = React.useMemo(
     () =>
@@ -82,8 +76,11 @@ export function RulesManagementSection({
         experimentalCnUseCnRuleSet,
         ruleOrder,
         countryGroupNames,
+        availablePolicyTargets,
+        fallbackPolicyTarget,
       }),
     [
+      availablePolicyTargets,
       cnIpNoResolve,
       countryGroupNames,
       customRuleSets,
@@ -91,6 +88,7 @@ export function RulesManagementSection({
       enabledProxyGroups,
       experimentalCnUseCnRuleSet,
       builtinRuleEdits,
+      fallbackPolicyTarget,
       proxyGroupNameOverrides,
       ruleOrder,
     ]

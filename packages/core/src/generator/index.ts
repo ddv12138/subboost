@@ -56,6 +56,21 @@ export interface GenerateOptions {
   speedTest?: SpeedTestConfig;
 }
 
+/**
+ * 生成配置的完整结果，供 YAML、可视化预览和分组成员面板共用。
+ *
+ * `config` 是最终写入订阅的内容，`outputNodes` / `proxyGroups` 与其中的
+ * `proxies` / `proxy-groups` 完全一致，避免预览重新计算节点或代理组导致成员不一致。
+ */
+export interface GenerateConfigResult {
+  config: ClashConfig;
+  outputNodes: ParsedNode[];
+  proxyGroups: ProxyGroup[];
+  availablePolicyTargets: string[];
+  fallbackPolicyTarget: string;
+  countryGroupNames: Record<string, string>;
+}
+
 type BaseConfig = Record<string, unknown>;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -181,7 +196,7 @@ function ensureUniqueProxyNames(nodes: ParsedNode[]): ParsedNode[] {
 /**
  * 生成完整的 Clash 配置
  */
-export function generateClashConfig(options: GenerateOptions): ClashConfig {
+export function generateClashConfigResult(options: GenerateOptions): GenerateConfigResult {
   const {
     nodes,
     proxyProviders,
@@ -518,7 +533,21 @@ export function generateClashConfig(options: GenerateOptions): ClashConfig {
     }),
   };
 
-  return clashConfig as unknown as ClashConfig;
+  return {
+    config: clashConfig as unknown as ClashConfig,
+    outputNodes,
+    proxyGroups,
+    availablePolicyTargets,
+    fallbackPolicyTarget,
+    countryGroupNames: countryGroupNameRecord,
+  };
+}
+
+/**
+ * 生成完整的 Clash 配置。
+ */
+export function generateClashConfig(options: GenerateOptions): ClashConfig {
+  return generateClashConfigResult(options).config;
 }
 
 /**

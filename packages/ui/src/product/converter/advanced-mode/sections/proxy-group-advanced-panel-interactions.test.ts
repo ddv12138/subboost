@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   draggingKey: null as string | null,
   stateSetters: [] as Array<ReturnType<typeof vi.fn>>,
   store: {} as Record<string, any>,
+  preview: {} as Record<string, any>,
 }));
 
 vi.mock("react", async (importOriginal) => {
@@ -50,12 +51,6 @@ vi.mock("@subboost/core/generator/proxy-groups", () => ({
     { id: "select", name: "Select" },
     { id: "auto", name: "Auto" },
   ],
-  generateProxyGroups: () => [
-    {
-      name: "Media",
-      proxies: ["DIRECT", "US Source", "Japan Source"],
-    },
-  ],
 }));
 
 vi.mock("@subboost/core/proxy-group-name", () => ({
@@ -64,6 +59,10 @@ vi.mock("@subboost/core/proxy-group-name", () => ({
 
 vi.mock("@subboost/ui/store/config-store", () => ({
   useConfigStore: () => mocks.store,
+}));
+
+vi.mock("@subboost/ui/store/config-store/generated-yaml", () => ({
+  computeGeneratedConfigPreview: () => mocks.preview,
 }));
 
 import { ProxyGroupAdvancedPanel } from "./proxy-group-advanced-panel";
@@ -127,6 +126,16 @@ describe("ProxyGroupAdvancedPanel interactions", () => {
       testUrl: "https://probe.example/204",
       testInterval: 300,
       ruleProviderBaseUrl: "https://rules.example",
+    };
+    mocks.preview = {
+      outputNodes: mocks.store.nodes,
+      proxyGroups: [
+        { name: "Media", type: "select", proxies: ["DIRECT", "US Source", "Japan Source"] },
+      ],
+      availablePolicyTargets: [],
+      fallbackPolicyTarget: "",
+      countryGroupNames: {},
+      error: null,
     };
   });
 
