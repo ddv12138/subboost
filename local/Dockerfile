@@ -1,3 +1,21 @@
+# Pinned Mihomo core used by the country egress probe. The official release
+# archives are statically linked, so the binary runs unchanged on Alpine.
+FROM alpine:3.21 AS mihomo
+ARG MIHOMO_VERSION=v1.19.34
+ARG TARGETARCH
+RUN apk add --no-cache ca-certificates curl gzip \
+ && case "${TARGETARCH:-$(uname -m)}" in \
+      amd64|x86_64) mihomo_arch=amd64 ;; \
+      arm64|aarch64) mihomo_arch=arm64 ;; \
+      *) echo "unsupported architecture: ${TARGETARCH:-$(uname -m)}" >&2; exit 1 ;; \
+    esac \
+ && curl -fsSL -o /tmp/mihomo.gz \
+      "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/mihomo-linux-${mihomo_arch}-${MIHOMO_VERSION}.gz" \
+ && gunzip -c /tmp/mihomo.gz > /usr/local/bin/mihomo \
+ && chmod 0755 /usr/local/bin/mihomo \
+ && rm -f /tmp/mihomo.gz \
+ && /usr/local/bin/mihomo -v
+
 FROM node:22-alpine AS deps
 WORKDIR /package
 RUN apk add --no-cache openssl
@@ -48,8 +66,13 @@ ENV APP_RELEASE_VERSION=${APP_RELEASE_VERSION}
 ENV APP_BUILD_SHA=${APP_BUILD_SHA}
 ENV APP_VERSION=${APP_VERSION}
 ENV APP_VERSION_TOKEN=${APP_VERSION_TOKEN}
-RUN apk add --no-cache openssl
+# Country egress probe: Mihomo core path and writable data directory.
+ENV SUBBOOST_MIHOMO_PATH=/usr/local/bin/mihomo
+ENV SUBBOOST_DATA_DIR=/data
+RUN apk add --no-cache openssl ca-certificates
 RUN mkdir -p /data && chown 1000:1000 /data
+
+COPY --from=mihomo /usr/local/bin/mihomo /usr/local/bin/mihomo
 
 COPY --from=builder /package/local/.next/standalone ./
 COPY --from=deps /package/node_modules local/node_modules
