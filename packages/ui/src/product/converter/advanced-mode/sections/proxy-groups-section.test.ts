@@ -38,6 +38,10 @@ vi.mock("./proxy-groups-categories", () => ({
   ProxyGroupsCategories: () => React.createElement("div", null, "categories-content"),
 }));
 
+vi.mock("./proxy-groups-country-groups", () => ({
+  ProxyGroupsCountryGroups: () => React.createElement("div", null, "country-groups-content"),
+}));
+
 import { ProxyGroupsSection } from "./proxy-groups-section";
 
 describe("ProxyGroupsSection", () => {
@@ -60,6 +64,7 @@ describe("ProxyGroupsSection", () => {
 
     expect(html).toContain("分流代理组");
     expect(html).toContain("2/2");
+    expect(html).toContain("country-groups-content");
     expect(html).toContain("categories-content");
     expect(mocks.headerProps).toMatchObject({
       isExpanded: true,
@@ -78,6 +83,7 @@ describe("ProxyGroupsSection", () => {
     );
 
     expect(html).not.toContain("categories-content");
+    expect(html).not.toContain("country-groups-content");
     expect(mocks.headerProps).toMatchObject({ isExpanded: false });
   });
 });

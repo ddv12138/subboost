@@ -72,6 +72,7 @@ function buildGenerateClashYamlOptions(
       testInterval: state.testInterval,
       ruleProviderBaseUrl: state.ruleProviderBaseUrl,
       autoSelectStrategy: "url-test",
+      countryGroups: state.countryGroups,
     },
     dialerProxyGroups: state.dialerProxyGroups,
     customProxyGroups: state.customProxyGroups,
