@@ -111,6 +111,16 @@ vi.mock("@subboost/core/proxy-group-name", () => ({
   },
 }));
 vi.mock("@subboost/ui/store/config-store", () => ({ useConfigStore: () => mocks.store }));
+vi.mock("@subboost/ui/store/config-store/generated-yaml", () => ({
+  computeGeneratedConfigPreview: vi.fn(() => ({
+    outputNodes: [],
+    proxyGroups: [],
+    availablePolicyTargets: [],
+    fallbackPolicyTarget: "DIRECT",
+    countryGroupNames: {},
+    error: null,
+  })),
+}));
 vi.mock("./proxy-group-rule-targets", () => ({
   buildManualRuleTargets: vi.fn(() => [{ name: "Auto" }]),
   buildCountryGroupRuleTargets: vi.fn(() => []),
@@ -140,7 +150,7 @@ vi.mock("./proxy-groups-module-card", () => ({
 }));
 
 import { ProxyGroupsCategories } from "./proxy-groups-categories";
-import { generateProxyGroups } from "@subboost/core/generator/proxy-groups";
+import { computeGeneratedConfigPreview } from "@subboost/ui/store/config-store/generated-yaml";
 
 function renderCategories(overrides: Record<number, unknown> = {}) {
   stateMock.enabled = true;
@@ -404,9 +414,14 @@ describe("ProxyGroupsCategories", () => {
       bad: { target: "Fallback" },
     };
     mocks.store.proxyGroupAdvanced = { auto: { groupType: "select", strategy: "round-robin" } };
-    vi.mocked(generateProxyGroups).mockReturnValueOnce([
-      { name: "Auto Override", type: "select", proxies: ["US", "DIRECT"] },
-    ] as never);
+    vi.mocked(computeGeneratedConfigPreview).mockReturnValueOnce({
+      outputNodes: [],
+      proxyGroups: [{ name: "Auto Override", type: "select", proxies: ["US", "DIRECT"] }],
+      availablePolicyTargets: [],
+      fallbackPolicyTarget: "DIRECT",
+      countryGroupNames: {},
+      error: null,
+    } as never);
 
     renderCategories({ 0: new Set(["core"]) });
     const card = mocks.captures.moduleCards[0];
@@ -467,9 +482,14 @@ describe("ProxyGroupsCategories", () => {
     mocks.store.customRuleSets = [
       { id: "unknown-target", name: "Unknown", behavior: "domain", path: "geosite/unknown.mrs", target: "Missing" },
     ];
-    vi.mocked(generateProxyGroups).mockReturnValueOnce([
-      { name: "Auto Override", type: "select", proxies: "bad" },
-    ] as never);
+    vi.mocked(computeGeneratedConfigPreview).mockReturnValueOnce({
+      outputNodes: [],
+      proxyGroups: [{ name: "Auto Override", type: "select", proxies: "bad" }],
+      availablePolicyTargets: [],
+      fallbackPolicyTarget: "DIRECT",
+      countryGroupNames: {},
+      error: null,
+    } as never);
 
     renderCategories({ 0: new Set(["core"]) });
 

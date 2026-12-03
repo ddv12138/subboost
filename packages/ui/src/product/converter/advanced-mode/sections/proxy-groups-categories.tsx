@@ -21,12 +21,12 @@ import {
 import {
   CATEGORY_INFO,
   PROXY_GROUP_MODULES,
-  generateProxyGroups,
 } from "@subboost/core/generator/proxy-groups";
 import type { HiddenPresetRuleIds } from "@subboost/core/generator/module-rules";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
 import { resolveProxyGroupTargetName } from "@subboost/core/proxy-group-targets";
 import { useConfigStore, type RuleSetDraft } from "@subboost/ui/store/config-store";
+import { computeGeneratedConfigPreview } from "@subboost/ui/store/config-store/generated-yaml";
 import {
   buildManualRuleTargets,
   listCustomRulesForTarget,
@@ -160,38 +160,20 @@ export function ProxyGroupsCategories() {
     }
     return grouped;
   }, [hiddenProxyGroups]);
+  // 与 YAML 预览、成员面板使用同一份最终生成结果：国家组、测速上限和中转组都一致，
+  // 否则卡片标题的成员数会和下面列出的成员对不上。
+  const configState = useConfigStore();
   const generatedProxyGroupNodeCounts = React.useMemo(() => {
-    if (nodes.length === 0) return new Map<string, number>();
-    const generated = generateProxyGroups({
-      nodes,
-      enabledModules: enabledProxyGroups,
-      ruleProviderBaseUrl,
-      testUrl,
-      testInterval,
-      customProxyGroups,
-      customRuleSets,
-      proxyGroupAdvanced,
-      builtinRuleEdits,
-      proxyGroupNameOverrides,
-    });
+    const preview = computeGeneratedConfigPreview(configState);
+    if (preview.error) return new Map<string, number>();
     return new Map(
-      generated.map((group) => [
+      preview.proxyGroups.map((group) => [
         group.name,
         Array.isArray(group.proxies) ? group.proxies.length : 0,
       ]),
     );
-  }, [
-    nodes,
-    enabledProxyGroups,
-    ruleProviderBaseUrl,
-    testUrl,
-    testInterval,
-    customProxyGroups,
-    customRuleSets,
-    proxyGroupAdvanced,
-    builtinRuleEdits,
-    proxyGroupNameOverrides,
-  ]);
+  }, [configState]);
+
   const targetRuleView = React.useMemo(() => {
     const ruleSetsByTarget: Record<string, RuleSetDraft[]> = {};
     const hiddenPresetRuleIds: HiddenPresetRuleIds = {};

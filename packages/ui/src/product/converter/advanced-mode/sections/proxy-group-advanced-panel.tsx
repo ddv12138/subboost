@@ -458,10 +458,10 @@ export function ProxyGroupAdvancedPanel({
                   <div className="text-[10px] text-white/35">
                     {memberKindLabel(member)}
                     {member.kind === "country" && (
-                      <span className={member.empty ? "ml-1 text-amber-300/80" : "ml-1 text-emerald-300/80"}>
+                      <span className={member.empty ? "ml-1 text-amber-700" : "ml-1 text-emerald-700"}>
                         {member.empty
                           ? "空组：仅 REJECT"
-                          : `国家组成员：${member.memberCount ?? 0} 个`}
+                          : `· ${member.memberCount ?? 0} 个节点`}
                       </span>
                     )}
                   </div>
@@ -495,13 +495,13 @@ export function ProxyGroupAdvancedPanel({
                   <button
                     key={member.key}
                     type="button"
-                    className="inline-flex max-w-full items-center gap-1 rounded border border-white/10 bg-white/5 px-2 py-1 text-[10px] text-white/55 transition-colors hover:border-emerald-400/30 hover:bg-emerald-500/10 hover:text-emerald-100"
+                    className="inline-flex max-w-full items-center gap-1 rounded border border-neutral-200 bg-white px-2 py-1 text-[10px] text-neutral-600 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
                     title={
                       member.kind === "country"
                         ? `${memberLabel(member)} · ${
                             member.empty
                               ? "空组：仅 REJECT"
-                              : `国家组成员：${member.memberCount ?? 0} 个`
+                              : `· ${member.memberCount ?? 0} 个节点`
                           }`
                         : memberLabel(member)
                     }

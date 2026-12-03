@@ -366,7 +366,7 @@ describe("ProxyGroupAdvancedPanel", () => {
     expect(html).toContain("US Source");
     expect(html).toContain("🇺🇸 美国自动");
     expect(html).toContain("国家组");
-    expect(html).toContain("国家组成员：1 个");
+    expect(html).toContain("· 1 个节点");
     expect(html).toContain("空组：仅 REJECT");
     expect(html).not.toContain("Editor Only");
   });

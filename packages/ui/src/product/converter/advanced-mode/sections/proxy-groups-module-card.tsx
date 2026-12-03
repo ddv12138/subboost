@@ -215,7 +215,7 @@ export function ProxyGroupsModuleCard({
   const summaryItems = [
     { label: description ?? module.description ?? "", tone: "accent" as const },
     { label: `${totalRules} 规则`, tone: "success" as const },
-    { label: `${nodeCount} 节点`, tone: "muted" as const },
+    { label: `${nodeCount} 成员`, tone: "muted" as const },
   ];
   const rulesContent = rulesContentOverride !== undefined ? rulesContentOverride : hasRuleManagement ? (
     <ProxyGroupsModuleRulesPanel
