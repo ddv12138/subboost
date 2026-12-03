@@ -2,7 +2,7 @@
  * 国家自动分组：国家定义、命名与节点出口国家读取。
  *
  * 出口国家来自节点元数据里的出口观测结果（见「按实际出口国家自动分组」规格）。
- * 生成阶段只依赖该观测结果，不复用按节点名称关键词匹配的地区筛选。
+ * 生成阶段只依赖该观测结果；按节点名称关键词匹配的地区筛选已移除。
  */
 
 import { REGION_PRESETS } from "./proxy-group-advanced";
@@ -132,7 +132,7 @@ export function describeMissingCountryRuleTarget(country: CountryGroupCountry): 
  * 读取节点的出口观测结果。
  *
  * 观测只在订阅快照中存在（`_meta.egress`），不会写入最终 YAML；国家组只依赖这里的结果，
- * 不复用按节点名称关键词匹配的地区筛选。
+ * 按节点名称关键词匹配的地区筛选已移除，这里只认出口观测。
  */
 function readEgressObservation(node: ParsedNode): EgressObservation | null {
   const meta = (node as unknown as { _meta?: NodeMeta })._meta;

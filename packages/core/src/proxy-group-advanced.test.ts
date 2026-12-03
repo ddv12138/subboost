@@ -37,7 +37,6 @@ describe("resolveProxyGroupMembers", () => {
     expect(
       normalizeProxyGroupAdvancedConfig({
         sourceIds: [" source-a ", "source-a", "", 1],
-        regions: ["US", "other", "bad", "us"],
         includeRegex: " IEPL ",
         excludeRegex: " 测试 ",
         groupType: "load-balance",
@@ -48,7 +47,6 @@ describe("resolveProxyGroupMembers", () => {
       }),
     ).toEqual({
       sourceIds: ["source-a"],
-      regions: ["us", "other"],
       includeRegex: "IEPL",
       excludeRegex: "测试",
       groupType: "load-balance",
@@ -118,7 +116,7 @@ describe("resolveProxyGroupMembers", () => {
     expect(result.included.map((member) => member.key)).not.toContain("custom:self");
   });
 
-  it("applies source, region, regex, exclusion, and extra-member filters together", () => {
+  it("applies source, regex, exclusion, and extra-member filters together", () => {
     const result = resolveProxyGroupMembers({
       defaultProxyNames: [
         "US Source",
@@ -136,7 +134,6 @@ describe("resolveProxyGroupMembers", () => {
       ],
       advanced: {
         sourceIds: ["source-a"],
-        regions: ["us", "other"],
         includeRegex: "Source|DIRECT",
         excludeRegex: "Mars",
         extraMembers: [{ kind: "direct" }],
@@ -146,11 +143,11 @@ describe("resolveProxyGroupMembers", () => {
 
     expect(result.included.map((member) => member.key)).toEqual([
       "node:US Source",
+      "node:Japan Source",
       "direct:DIRECT",
     ]);
     expect(result.excluded.map((member) => member.key)).toEqual([
       "node:US Other",
-      "node:Japan Source",
       "node:Mars Source",
       "reject:REJECT",
     ]);
@@ -204,16 +201,11 @@ describe("resolveProxyGroupMembers", () => {
     expect(result.excluded.map((member) => member.key)).toEqual([]);
   });
 
-  it("covers fallback members, unmatched regions, and unavailable candidate handling", () => {
-    const unmatchedRegion = resolveProxyGroupMembers({
+  it("ignores the removed name-based region filter and still covers fallback members", () => {
+    const legacyRegion = resolveProxyGroupMembers({
       defaultProxyNames: ["France Node"],
       nodes: [node("France Node")],
-      advanced: { regions: ["jp"] },
-    });
-    const otherRegion = resolveProxyGroupMembers({
-      defaultProxyNames: ["US Relay", "Relay X"],
-      nodes: [node("US Relay"), node("Relay X")],
-      advanced: { regions: ["other"] },
+      advanced: { regions: ["jp"] } as never,
     });
     const extraOnly = resolveProxyGroupMembers({
       defaultProxyNames: [],
@@ -246,10 +238,8 @@ describe("resolveProxyGroupMembers", () => {
       },
     });
 
-    expect(unmatchedRegion.included).toEqual([]);
-    expect(unmatchedRegion.excluded.map((member) => member.key)).toEqual(["node:France Node"]);
-    expect(otherRegion.included.map((member) => member.key)).toEqual(["node:Relay X"]);
-    expect(otherRegion.excluded.map((member) => member.key)).toEqual(["node:US Relay"]);
+    expect(legacyRegion.included.map((member) => member.key)).toEqual(["node:France Node"]);
+    expect(legacyRegion.excluded.map((member) => member.key)).toEqual([]);
     expect(extraOnly.included.map((member) => member.key)).toEqual([
       "custom:custom",
       "direct:DIRECT",
@@ -311,9 +301,8 @@ describe("resolveProxyGroupMembers", () => {
         regions: [1, "DE"],
         groupType: "load-balance",
         strategy: "sticky-sessions",
-      }),
+      } as never),
     ).toEqual({
-      regions: ["de"],
       groupType: "load-balance",
       strategy: "sticky-sessions",
     });
@@ -373,7 +362,6 @@ describe("resolveProxyGroupMembers", () => {
       }),
     ).toEqual({
       sourceIds: ["source-a", "source-b"],
-      regions: ["kr"],
       groupType: "load-balance",
       strategy: "sticky-sessions",
       extraMembers: [
@@ -400,7 +388,6 @@ describe("resolveProxyGroupMembers", () => {
       ],
       advanced: {
         sourceIds: ["source-a"],
-        regions: ["kr"],
         extraMembers: [
           { kind: "node", name: "Other Node" },
           { kind: "module", id: "auto" },

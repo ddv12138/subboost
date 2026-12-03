@@ -225,7 +225,7 @@ export type NodeRegion =
   | "other";
 
 /**
- * 国家组可选的出口国家：沿用现有地区预设，`other` 不允许作为国家组。
+ * 国家组可选的出口国家：六个指定国家，加归集其余国家的 `other`。
  */
 export type CountryGroupCountry = "us" | "hk" | "jp" | "sg" | "tw" | "kr" | "other";
 
@@ -271,7 +271,6 @@ export function isProxyGroupGroupType(value: unknown): value is ProxyGroupGroupT
 
 export interface ProxyGroupAdvancedConfig {
   sourceIds?: string[];
-  regions?: NodeRegion[];
   includeRegex?: string;
   excludeRegex?: string;
   groupType?: ProxyGroupGroupType;

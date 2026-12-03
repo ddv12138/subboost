@@ -376,7 +376,7 @@ describe("proxy group generator", () => {
       ],
       proxyGroupAdvanced: {
         auto: { groupType: "load-balance", strategy: "round-robin" },
-        ai: { groupType: "url-test", regions: ["other"] },
+        ai: { groupType: "url-test", regions: ["other"] } as never,
         private: { groupType: "direct-first", extraMembers: [{ kind: "node", name: "Node B" }] },
         cn: { groupType: "reject-first" },
       },
@@ -424,11 +424,14 @@ describe("proxy group generator", () => {
       type: "load-balance",
       strategy: "round-robin",
     });
+    // 地区筛选已移除：旧 regions 字段被忽略，AI 组按其余筛选条件得到节点
     expect(groups.find((group) => group.name.includes("AI"))).toMatchObject({
       type: "url-test",
-      proxies: [],
       use: ["remote"],
     });
+    expect(groups.find((group) => group.name.includes("AI"))?.proxies).toEqual(
+      expect.arrayContaining(["Node A"])
+    );
     expect(groups.find((group) => group.name === "🏠 私有网络")?.proxies?.slice(0, 2)).toEqual(["DIRECT", "REJECT"]);
     expect(groups.find((group) => group.name === "🔒 国内服务")?.proxies?.slice(0, 2)).toEqual(["REJECT", "DIRECT"]);
     expect(providers["skip-by-name"]).toBeUndefined();

@@ -188,7 +188,6 @@ describe("local shared core generation contract", () => {
       }),
     ).toEqual({
       sourceIds: ["source-a"],
-      regions: ["kr"],
       groupType: "load-balance",
       strategy: "consistent-hashing",
       extraMembers: [{ kind: "direct" }],

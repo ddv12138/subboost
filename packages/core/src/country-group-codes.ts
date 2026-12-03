@@ -2,7 +2,7 @@
  * 国家组国家代码。
  *
  * 这一层不依赖任何生成逻辑，供规则目标校验等底层模块使用，避免与 `country-groups`
- * （依赖地区预设）形成循环导入。可选国家与地区预设的一致性由 `country-groups.test.ts` 校验。
+ * （依赖地区预设）形成循环导入。可选国家与国家组预设的一致性由 `country-groups.test.ts` 校验。
  */
 
 import type { CountryGroupCountry } from "@subboost/core/types/config";

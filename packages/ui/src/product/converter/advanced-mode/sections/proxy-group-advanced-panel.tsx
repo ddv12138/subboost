@@ -8,14 +8,12 @@ import { Input } from "@subboost/ui/components/ui/input";
 import { cn } from "@subboost/ui/lib/utils";
 import { PROXY_GROUP_MODULES } from "@subboost/core/generator/proxy-groups";
 import { resolveProxyGroupModuleName } from "@subboost/core/proxy-group-name";
-import { REGION_PRESETS } from "@subboost/core/proxy-group-advanced";
 import { getProxyGroupMemberKey } from "@subboost/core/proxy-group-targets";
 import { getNodeSourceIds } from "@subboost/core/subscription/node-source-state";
 import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
 import type {
   CountryGroupCountry,
   CustomProxyGroup,
-  NodeRegion,
   ProxyGroupAdvancedConfig,
   ProxyGroupMemberRef,
 } from "@subboost/core/types/config";
@@ -349,7 +347,6 @@ export function ProxyGroupAdvancedPanel({
   );
 
   const sourceIds = normalizeList(advanced.sourceIds);
-  const regions = normalizeList(advanced.regions);
   const extraRefs = normalizeList(advanced.extraMembers);
   const excludedRefs = normalizeList(advanced.excludedMembers);
 
@@ -377,7 +374,7 @@ export function ProxyGroupAdvancedPanel({
 
   return (
     <div className="border-t border-white/10">
-      <div className="grid gap-0 md:grid-cols-[1fr_1fr_1fr]">
+      <div className="grid gap-0 md:grid-cols-[1fr_1fr]">
         <div className="p-3">
           <div className={ADVANCED_PANEL_TITLE_CLASS}>导入源</div>
           <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1 custom-scrollbar">
@@ -398,31 +395,6 @@ export function ProxyGroupAdvancedPanel({
             )}
           </div>
           <div className="mt-1 text-[10px] text-white/35">不选择表示匹配所有导入源</div>
-        </div>
-
-        <div className="relative p-3 before:absolute before:bottom-3 before:left-0 before:top-3 before:w-px before:bg-white/10">
-          <div className={ADVANCED_PANEL_TITLE_CLASS}>地区</div>
-          <div className="flex flex-wrap gap-1.5">
-            {REGION_PRESETS.map((region) => {
-              const active = regions.includes(region.id);
-              return (
-                <button
-                  key={region.id}
-                  type="button"
-                  onClick={() => onChange({ regions: toggleValue(regions, region.id as NodeRegion) })}
-                  className={cn(
-                    "rounded border px-2 py-1 text-[10px] transition-colors",
-                    active
-                      ? "border-indigo-400/40 bg-indigo-500/20 text-indigo-100"
-                      : "border-white/10 bg-white/5 text-white/55 hover:bg-white/10",
-                  )}
-                >
-                  {region.emoji} {region.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-1 text-[10px] text-white/35">不选择表示匹配所有地区</div>
         </div>
 
         <div className="relative space-y-3 p-3 before:absolute before:bottom-3 before:left-0 before:top-3 before:w-px before:bg-white/10">

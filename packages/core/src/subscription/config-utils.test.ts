@@ -295,7 +295,6 @@ describe("subscription config utils", () => {
       strategy: "round-robin",
       advanced: {
         sourceIds: ["source-a"],
-        regions: ["jp"],
         extraMembers: [{ kind: "direct" }],
       },
     });
@@ -618,7 +617,6 @@ describe("subscription config utils", () => {
           groupType: "select",
           advanced: {
             includeRegex: "JP",
-            regions: ["jp"],
           },
         },
         {
@@ -758,7 +756,6 @@ describe("subscription config utils", () => {
         strategy: "round-robin",
         advanced: {
           sourceIds: ["source-a"],
-          regions: ["tw"],
           includeRegex: "TW",
           excludeRegex: "test",
           extraMembers: [{ kind: "reject" }],

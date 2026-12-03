@@ -62,8 +62,6 @@ export interface ResolveProxyGroupMembersResult {
   proxyNames: string[];
 }
 
-const NODE_REGIONS = new Set<NodeRegion>(REGION_PRESETS.map((preset) => preset.id));
-
 function compileRegex(pattern?: string): RegExp | null {
   const raw = typeof pattern === "string" ? pattern.trim() : "";
   if (!raw) return null;
@@ -72,28 +70,6 @@ function compileRegex(pattern?: string): RegExp | null {
   } catch {
     return null;
   }
-}
-
-function matchesRegion(nodeName: string, regions: NodeRegion[]): boolean {
-  if (!Array.isArray(regions) || regions.length === 0) return true;
-  const normalized = nodeName.toLowerCase();
-
-  for (const region of regions) {
-    if (region === "other") continue;
-    const preset = REGION_PRESETS.find((item) => item.id === region);
-    if (!preset) continue;
-    if (preset.keywords.some((keyword) => normalized.includes(keyword.toLowerCase()))) return true;
-  }
-
-  if (regions.includes("other")) {
-    for (const preset of REGION_PRESETS) {
-      if (preset.id === "other") continue;
-      if (preset.keywords.some((keyword) => normalized.includes(keyword.toLowerCase()))) return false;
-    }
-    return true;
-  }
-
-  return false;
 }
 
 function normalizeStringList(value: unknown): string[] {
@@ -106,20 +82,6 @@ function normalizeStringList(value: unknown): string[] {
     if (!trimmed || seen.has(trimmed)) continue;
     seen.add(trimmed);
     out.push(trimmed);
-  }
-  return out;
-}
-
-function normalizeRegions(value: unknown): NodeRegion[] {
-  if (!Array.isArray(value)) return [];
-  const out: NodeRegion[] = [];
-  const seen = new Set<NodeRegion>();
-  for (const item of value) {
-    if (typeof item !== "string") continue;
-    const key = item.trim().toLowerCase() as NodeRegion;
-    if (!NODE_REGIONS.has(key) || seen.has(key)) continue;
-    seen.add(key);
-    out.push(key);
   }
   return out;
 }
@@ -177,7 +139,6 @@ export function normalizeProxyGroupAdvancedConfig(value: unknown): ProxyGroupAdv
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const item = value as Record<string, unknown>;
   const sourceIds = normalizeStringList(item.sourceIds);
-  const regions = normalizeRegions(item.regions);
   const includeRegex = typeof item.includeRegex === "string" ? item.includeRegex.trim() : "";
   const excludeRegex = typeof item.excludeRegex === "string" ? item.excludeRegex.trim() : "";
   const groupType = normalizeGroupType(item.groupType);
@@ -191,7 +152,6 @@ export function normalizeProxyGroupAdvancedConfig(value: unknown): ProxyGroupAdv
   const memberOrder = normalizeMemberList(item.memberOrder);
   return {
     ...(sourceIds.length > 0 ? { sourceIds } : {}),
-    ...(regions.length > 0 ? { regions } : {}),
     ...(includeRegex ? { includeRegex } : {}),
     ...(excludeRegex ? { excludeRegex } : {}),
     ...(groupType ? { groupType } : {}),
@@ -279,9 +239,6 @@ function nodePassesAdvancedFilters(
     const sourceIdSet = new Set(sourceIds);
     if (!getNodeSourceIds(node).some((id) => sourceIdSet.has(id))) return false;
   }
-
-  const regions = normalizeRegions(advanced.regions);
-  if (!matchesRegion(member.ref.name, regions)) return false;
 
   const includeRe = compileRegex(advanced.includeRegex);
   if (includeRe && !includeRe.test(member.ref.name)) return false;
