@@ -6,7 +6,11 @@
  */
 
 import { REGION_PRESETS } from "./proxy-group-advanced";
-import { isCountryGroupCountry } from "./country-group-codes";
+import {
+  isCountryGroupCountry,
+  normalizeObservedCountry,
+} from "./country-group-codes";
+import { isResolvedEgressIdentityKey } from "./egress/identity";
 import { isSubscriptionInfoNodeName } from "./subscription/info-node-name";
 import type {
   CountryGroupCountry,
@@ -27,7 +31,7 @@ export const COUNTRY_GROUP_PRESETS: readonly CountryGroupPreset[] = REGION_PRESE
   .filter((preset) => preset.id !== "other")
   .map((preset) => ({ id: preset.id as CountryGroupCountry, label: preset.label, emoji: preset.emoji }));
 
-export { COUNTRY_GROUP_COUNTRY_CODES, isCountryGroupCountry, normalizeCountryGroupCountry } from "./country-group-codes";
+export { COUNTRY_GROUP_COUNTRY_CODES, isCountryGroupCountry, normalizeCountryGroupCountry, normalizeObservedCountry } from "./country-group-codes";
 
 export function getCountryGroupPreset(country: CountryGroupCountry): CountryGroupPreset {
   return COUNTRY_GROUP_PRESETS.find((preset) => preset.id === country) ?? COUNTRY_GROUP_PRESETS[0];
@@ -125,15 +129,41 @@ function readEgressObservation(node: ParsedNode): EgressObservation | null {
 /**
  * 读取节点已确认的出口国家。
  *
- * 结果已过期（`unknown`）或国家不在 11 个国家内时返回 null；未过期的旧结果在重测失败（`failed`）
+ * 观测结果必须仍在有效期内（默认 24 小时）且不是 `unknown`；未过期的旧结果在重测失败（`failed`）
  * 仍继续用于分组，避免偶发网络抖动让节点从国家组消失。
+ *
+ * 调用方提供 `resolveIdentityKey` 时会额外比较连接身份：节点服务器、端口、凭据或中转链路变化后，
+ * 旧结果不再算已确认。当前身份无法完整解析（缺少中转定义）时不做身份判断，避免误删结果。
  */
-export function readNodeEgressCountry(node: ParsedNode): CountryGroupCountry | null {
+export interface NodeEgressReadOptions {
+  /** 当前时间（epoch 毫秒），默认取系统时间。 */
+  now?: number;
+  /** 结果有效期，默认 24 小时。 */
+  ttlMs?: number;
+  /** 计算节点当前连接身份键；返回的键无法完整解析时跳过身份判断。 */
+  resolveIdentityKey?: (node: ParsedNode) => string;
+}
+
+export const DEFAULT_EGRESS_RESULT_TTL_MS = 24 * 60 * 60 * 1000;
+
+export function readNodeEgressCountry(
+  node: ParsedNode,
+  options: NodeEgressReadOptions = {}
+): CountryGroupCountry | null {
   const egress = readEgressObservation(node);
   if (!egress || egress.status === "unknown") return null;
-  if (typeof egress.country !== "string") return null;
-  const country = egress.country.trim().toLowerCase();
-  return isCountryGroupCountry(country) ? country : null;
+  if (typeof egress.checkedAt !== "number" || !Number.isFinite(egress.checkedAt)) return null;
+  const ttlMs =
+    typeof options.ttlMs === "number" && Number.isFinite(options.ttlMs) && options.ttlMs > 0
+      ? options.ttlMs
+      : DEFAULT_EGRESS_RESULT_TTL_MS;
+  const now = typeof options.now === "number" && Number.isFinite(options.now) ? options.now : Date.now();
+  if (egress.checkedAt + ttlMs <= now) return null;
+  if (typeof egress.identityKey === "string" && options.resolveIdentityKey) {
+    const currentKey = options.resolveIdentityKey(node);
+    if (isResolvedEgressIdentityKey(currentKey) && currentKey !== egress.identityKey) return null;
+  }
+  return normalizeObservedCountry(egress.country);
 }
 
 /**
@@ -141,14 +171,15 @@ export function readNodeEgressCountry(node: ParsedNode): CountryGroupCountry | n
  */
 export function getCountryGroupNodeNames(
   nodes: readonly ParsedNode[],
-  countries: readonly CountryGroupCountry[]
+  countries: readonly CountryGroupCountry[],
+  options: NodeEgressReadOptions = {}
 ): Set<string> {
   const selected = new Set<string>(countries);
   const names = new Set<string>();
   if (selected.size === 0) return names;
   for (const node of nodes) {
     if (isSubscriptionInfoNodeName(node.name)) continue;
-    const country = readNodeEgressCountry(node);
+    const country = readNodeEgressCountry(node, options);
     if (!country || !selected.has(country)) continue;
     names.add(node.name);
   }

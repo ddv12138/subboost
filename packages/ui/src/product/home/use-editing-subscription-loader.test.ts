@@ -234,6 +234,7 @@ describe("useEditingSubscriptionLoader", () => {
               testInterval: 600,
               cnIpNoResolve: false,
               experimentalCnUseCnRuleSet: true,
+              countryGroups: { enabled: true, countries: ["jp", "us", "other"] },
               smartNodeMatchingEnabled: false,
             },
           },
@@ -291,6 +292,8 @@ describe("useEditingSubscriptionLoader", () => {
       testInterval: 600,
       cnIpNoResolve: false,
       experimentalCnUseCnRuleSet: true,
+      // 保存的配置里带回来国家分组，重新打开编辑器后重新生成仍按同一批国家分组
+      countryGroups: { enabled: true, countries: ["jp", "us"] },
     });
     expect(options.setEditingSubscription).toHaveBeenCalledWith({
       id: "sub-1",

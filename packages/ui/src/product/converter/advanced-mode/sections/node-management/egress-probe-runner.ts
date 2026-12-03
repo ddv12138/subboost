@@ -10,7 +10,12 @@ import type { SubscriptionSource } from "@subboost/ui/store/config-store";
 import { selectEgressProbeTargets, type NodeEgressProbeResult } from "@subboost/ui/store/config-store/egress";
 
 export interface EgressProbeRequestPayload {
+  /** 本次要探测的节点，按批次拆分。 */
   nodes: ParsedNode[];
+  /**
+   * 完整节点列表：中转组可能引用不在本批次里的入口节点，服务端需要它才能还原完整链路。
+   */
+  chainNodes: ParsedNode[];
   sources: Array<{ id: string; enabled?: boolean }>;
   dialerProxyGroups: DialerProxyGroup[];
   force: boolean;
@@ -101,7 +106,13 @@ export async function runEgressProbe(options: EgressProbeRunOptions): Promise<Eg
   for (let index = 0; index < requested.length; index += chunkSize) {
     const chunk = requested.slice(index, index + chunkSize);
     try {
-      const results = await options.transport({ nodes: chunk, sources, dialerProxyGroups, force: true });
+      const results = await options.transport({
+        nodes: chunk,
+        chainNodes: options.nodes,
+        sources,
+        dialerProxyGroups,
+        force: true,
+      });
       collected.push(...results);
       options.applyResults?.(results);
       options.onProgress?.({ done: Math.min(index + chunk.length, requested.length), total: requested.length });

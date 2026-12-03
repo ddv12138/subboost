@@ -190,12 +190,23 @@ describe("VisualGraph", () => {
     };
   });
 
-  it("renders empty state when there are no nodes", () => {
+  it("renders empty state when there are no nodes and no generated groups", () => {
     mocks.store.nodes = [];
+    mocks.previewNodes = [];
+    mocks.generatedProxyGroups = [];
     const { html } = renderGraph();
 
     expect(html).toContain("添加节点后显示可视化关系图");
     expect(mocks.captures.proxyGroupsPreview).toBeUndefined();
+  });
+
+  it("renders the generated groups even when only proxy-providers sources provide nodes", () => {
+    mocks.store.nodes = [];
+    mocks.previewNodes = [];
+    const { html } = renderGraph();
+
+    expect(html).not.toContain("添加节点后显示可视化关系图");
+    expect(mocks.captures.proxyGroupsPreview?.displayGroups.map((group: any) => group.id)).toContain("module:select");
   });
 
   it("builds display groups, node previews, custom rules, and drag callbacks", () => {

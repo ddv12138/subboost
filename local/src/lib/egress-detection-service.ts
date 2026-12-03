@@ -4,20 +4,27 @@
  */
 
 import { normalizeCountryGroupsConfig } from "@subboost/core/country-groups";
+import { parseDialerProxyGroups } from "@subboost/core/egress/dialer-groups";
+import { selectEgressProbeTargets } from "@subboost/core/egress/eligibility";
 import { buildEgressIdentityKey } from "@subboost/core/egress/identity";
-import { listEgressProbeTargets } from "@subboost/core/egress/orchestrate";
+import {
+  listEgressProbeTargets,
+  type EgressObservationConfig,
+} from "@subboost/core/egress/orchestrate";
 import { stableJsonStringify } from "@subboost/core/node-identity";
-import { isSubscriptionInfoNodeName } from "@subboost/core/subscription/info-node-name";
-import { filterEnabledSourceNodes } from "@subboost/core/subscription/source-enabled";
 import type { EgressObservation, ParsedNode } from "@subboost/core/types/node";
 import type { DialerProxyGroup } from "@subboost/core/types/template-config";
-import { probeNodeEgress } from "@subboost/server-core/egress";
+import { probeNodeEgress, resolveEgressProbeEnvConfig } from "@subboost/server-core/egress";
 import { decryptJson, decryptJsonObject, encryptJson } from "./crypto";
 import { prisma } from "./prisma";
 
 export interface SubscriptionEgressProbeInput {
   nodes: ParsedNode[];
+  /** 中转链可能引用但不直接探测的节点，用于还原完整链路。 */
+  chainNodes?: ParsedNode[];
   dialerProxyGroups?: DialerProxyGroup[];
+  /** 部署配置里的有效期、超时、并发与单次节点上限。 */
+  observation?: Partial<EgressObservationConfig>;
   now: number;
   force?: boolean;
 }
@@ -30,6 +37,8 @@ export interface EgressDetectionDependencies {
   probe?: SubscriptionEgressProbe;
   /** 测试用可控时钟，返回 epoch 毫秒。 */
   now?: () => number;
+  /** 覆盖部署配置里的出口观测参数（有效期、超时、并发、单次节点上限）。 */
+  observation?: Partial<EgressObservationConfig>;
   logger?: Pick<Console, "info" | "error">;
 }
 
@@ -43,7 +52,8 @@ export interface EgressDetectionSummary {
 
 export interface EgressSweepSummary {
   scanned: number;
-  detected: number;
+  /** 本次扫描中实际写回新结果的订阅数。 */
+  updatedSubscriptionCount: number;
   results: EgressDetectionSummary[];
 }
 
@@ -56,15 +66,19 @@ type EgressSubscriptionRow = {
 const defaultProbe: SubscriptionEgressProbe = async (input) => {
   const { nodes } = await probeNodeEgress({
     nodes: input.nodes,
+    chainNodes: input.chainNodes,
     dialerProxyGroups: input.dialerProxyGroups,
+    config: input.observation,
     now: input.now,
     force: input.force,
   });
   return nodes;
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+function resolveObservationConfig(
+  deps: EgressDetectionDependencies
+): EgressObservationConfig {
+  return { ...resolveEgressProbeEnvConfig().observation, ...(deps.observation ?? {}) };
 }
 
 function describeError(error: unknown): string {
@@ -91,50 +105,18 @@ export function isEgressDetectionEnabled(config: Record<string, unknown>): boole
 }
 
 /**
- * 只探测会进入最终输出的节点：跳过停用来源节点与信息节点。
+ * 只探测会进入最终输出的节点。
+ *
+ * 与编辑器共用同一份准入规则：跳过停用来源、`proxy-providers` 来源（服务端拿不到定义）与信息节点。
  */
 function selectProbeNodes(nodes: ParsedNode[], config: Record<string, unknown>): ParsedNode[] {
-  return filterEnabledSourceNodes(nodes, config.sources).filter(
-    (node) => !isSubscriptionInfoNodeName(node.name)
-  );
+  return selectEgressProbeTargets(nodes, config.sources).probeable;
 }
 
-const DIALER_GROUP_TYPES = new Set<DialerProxyGroup["type"]>([
-  "select",
-  "url-test",
-  "fallback",
-  "load-balance",
-  "direct-first",
-  "reject-first",
-]);
-
-function readStringList(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === "string" && Boolean(item.trim()));
-}
-
+/** 读取订阅配置里的中转组；格式非法时按没有中转组处理。 */
 function readDialerProxyGroups(config: Record<string, unknown>): DialerProxyGroup[] {
-  const raw = config.dialerProxyGroups;
-  if (!Array.isArray(raw)) return [];
-  const groups: DialerProxyGroup[] = [];
-  raw.forEach((item, index) => {
-    if (!isRecord(item)) return;
-    const name = typeof item.name === "string" ? item.name.trim() : "";
-    if (!name) return;
-    const type =
-      typeof item.type === "string" && DIALER_GROUP_TYPES.has(item.type as DialerProxyGroup["type"])
-        ? (item.type as DialerProxyGroup["type"])
-        : "select";
-    groups.push({
-      id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : `dialer-${index + 1}`,
-      name,
-      type,
-      relayNodes: readStringList(item.relayNodes),
-      targetNodes: readStringList(item.targetNodes),
-      enabled: item.enabled !== false,
-    });
-  });
-  return groups;
+  const parsed = parseDialerProxyGroups(config.dialerProxyGroups);
+  return parsed.ok ? parsed.groups : [];
 }
 
 function readNodes(row: Pick<EgressSubscriptionRow, "encryptedNodes">): ParsedNode[] {
@@ -219,10 +201,12 @@ export async function detectSubscriptionEgress(
   if (probeNodes.length === 0) return makeSummary(subscriptionId, 0, false, null);
 
   const dialerProxyGroups = readDialerProxyGroups(config);
+  const observation = resolveObservationConfig(deps);
   const detectionNow = now();
   const targets = listEgressProbeTargets({
     nodes: probeNodes,
     now: detectionNow,
+    config: observation,
     dialerNodes: nodes,
     dialerProxyGroups,
   });
@@ -232,7 +216,9 @@ export async function detectSubscriptionEgress(
   try {
     observed = await probe({
       nodes: probeNodes,
+      chainNodes: nodes,
       dialerProxyGroups,
+      observation,
       now: detectionNow,
     });
   } catch (error) {
@@ -322,6 +308,7 @@ export async function runLocalEgressSweep(
     const targets = listEgressProbeTargets({
       nodes: probeNodes,
       now: now(),
+      config: resolveObservationConfig(deps),
       dialerNodes: nodes,
       dialerProxyGroups: readDialerProxyGroups(config),
     });
@@ -333,7 +320,7 @@ export async function runLocalEgressSweep(
 
   return {
     scanned: rows.length,
-    detected: results.filter((result) => result.updated).length,
+    updatedSubscriptionCount: results.filter((result) => result.updated).length,
     results,
   };
 }

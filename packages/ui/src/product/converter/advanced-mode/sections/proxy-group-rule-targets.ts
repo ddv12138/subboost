@@ -13,10 +13,9 @@ import type {
   ProxyGroupRuleTarget as CoreRuleTarget,
 } from "@subboost/core/types/config";
 import type { ParsedNode } from "@subboost/core/types/node";
-import {
-  buildCountryGroupNameRecord,
-  buildCountryGroupRuleTargetOptions,
-} from "@subboost/ui/store/config-store/country-groups";
+import { resolveCountryGroupNameRecord } from "@subboost/core/country-groups";
+import { buildCountryGroupRuleTargetOptions } from "@subboost/ui/store/config-store/country-groups";
+import type { DialerProxyGroup } from "@subboost/core/types/template-config";
 
 export type ProxyGroupRuleTargetKind = "module" | "custom" | "country";
 
@@ -57,6 +56,7 @@ export function listCustomRulesForTarget(
 function buildReservedGroupNames(options: {
   nodes?: readonly ParsedNode[];
   customProxyGroups?: CustomProxyGroup[];
+  dialerProxyGroups?: readonly DialerProxyGroup[];
   proxyGroupNameOverrides?: Record<string, string>;
 }): string[] {
   return [
@@ -65,6 +65,11 @@ function buildReservedGroupNames(options: {
       resolveProxyGroupModuleName(module, options.proxyGroupNameOverrides?.[module.id])
     ),
     ...(options.customProxyGroups ?? [])
+      .filter((group) => group && group.enabled !== false)
+      .map((group) => (typeof group.name === "string" ? group.name.trim() : ""))
+      .filter(Boolean),
+    // 中转组名同样被占用：不避开会让规则指向错误的同名分组
+    ...(options.dialerProxyGroups ?? [])
       .filter((group) => group && group.enabled !== false)
       .map((group) => (typeof group.name === "string" ? group.name.trim() : ""))
       .filter(Boolean),
@@ -78,6 +83,7 @@ export function buildCountryGroupRuleTargets(options: {
   countryGroups?: CountryGroupsConfig | null;
   nodes?: readonly ParsedNode[];
   customProxyGroups?: CustomProxyGroup[];
+  dialerProxyGroups?: readonly DialerProxyGroup[];
   proxyGroupNameOverrides?: Record<string, string>;
 }): ProxyGroupRuleTarget[] {
   return buildCountryGroupRuleTargetOptions({
@@ -91,10 +97,11 @@ export function buildCountryGroupNameMap(options: {
   countryGroups?: CountryGroupsConfig | null;
   nodes?: readonly ParsedNode[];
   customProxyGroups?: CustomProxyGroup[];
+  dialerProxyGroups?: readonly DialerProxyGroup[];
   proxyGroupNameOverrides?: Record<string, string>;
 }): Record<string, string> {
-  return buildCountryGroupNameRecord({
-    countryGroups: options.countryGroups,
+  return resolveCountryGroupNameRecord({
+    countryGroups: options.countryGroups ?? undefined,
     reservedNames: buildReservedGroupNames(options),
   });
 }

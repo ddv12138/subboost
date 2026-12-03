@@ -48,7 +48,7 @@ To refresh results later, use "重新检测" in the panel, "检测全部出口" 
 - Detection is triggered when a subscription is saved, when it is refreshed manually, when it is updated by the scheduler, and by a background sweep every 6 minutes that runs regardless of the subscription auto-update switch.
 - When a result expires and cannot be refreshed, the node becomes unknown and leaves its country group. When a check fails but the previous result is still within its TTL, the old result is kept.
 - Renaming a node keeps its result; changing the server address, port, credentials, or relay chain makes it a new node and triggers a new check.
-- A single run handles at most 200 nodes with 4 concurrent probes and an 8-second timeout per attempt. These are fixed server defaults and are not configurable through environment variables.
+- A single run handles at most 200 nodes with 4 concurrent probes and an 8-second timeout per attempt. Result TTL, timeout, concurrency, and the per-run node limit are deployment settings; see [docs/deployment.md](docs/deployment.md).
 - Probes run in the background and never block subscription fetches or editing other settings.
 
 ### Generated output
@@ -67,73 +67,11 @@ To refresh results later, use "重新检测" in the panel, "检测全部出口" 
 - Results describe the path at probe time. If a node changes its egress between probes, the grouping lags until the next successful check.
 - The container needs outbound access to the IP lookup endpoints. The first run also downloads the GeoIP database; while it is unavailable, countries resolve as unknown and country groups stay empty.
 
-### Environment variables
-
-The image already ships working defaults. Set these only when you need to replace them:
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `SUBBOOST_MIHOMO_PATH` | `/usr/local/bin/mihomo` | Mihomo binary bundled in the image |
-| `SUBBOOST_EGRESS_IPV4_ENDPOINT` | `https://ipv4.icanhazip.com` | IPv4 egress lookup endpoint |
-| `SUBBOOST_EGRESS_IPV6_ENDPOINT` | `https://ipv6.icanhazip.com` | IPv6 egress lookup endpoint |
-| `SUBBOOST_GEOIP_DB_PATH` | `<SUBBOOST_DATA_DIR>/geoip/dbip-country-lite.mmdb` | GeoIP database path |
-| `SUBBOOST_DATA_DIR` | `/data` inside the image | Data directory; the database lives in its `geoip` subdirectory |
-
-A custom lookup endpoint must return the public IP as plain text or JSON, with addresses separated by spaces, commas, or newlines.
-
-With Docker Compose, `SUBBOOST_DATA_DIR` is also the host directory mounted at `/data`, so do not point it at an in-container path; the in-container data directory is always `/data`.
-
-### Data attribution
-
-Country lookup uses the [DB-IP Lite](https://db-ip.com) database provided by DB-IP under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The country group panel and the egress section in node management both keep this attribution link.
-
 ## Deployment
 
-Docker, Docker Compose v2, and Docker Buildx are required. The included Compose stack stores data in a SQLite file under `./data`.
-
-```bash
-git clone https://github.com/ddv12138/subboost.git
-cd subboost/local
-```
-
-Create `local/.env` with the following values. Use long random secrets and do not commit this file.
-
-```dotenv
-SUBBOOST_DATA_DIR=./data
-DATABASE_URL=file:/data/subboost.db
-ENCRYPTION_KEY=replace-with-a-long-random-secret
-JWT_SECRET=replace-with-a-long-random-secret
-
-# Optional; default is http://localhost:3000
-SUBBOOST_PORT=3000
-APP_URL=https://subboost.example.com
-```
-
-Build and start the stack:
-
-```bash
-mkdir -p data
-sudo chown 1000:1000 data
-COMPOSE_BAKE=true docker compose up -d --build
-```
-
-Existing PostgreSQL installations must migrate their records before changing `DATABASE_URL`; follow [the migration guide](docs/postgresql-to-sqlite.md). The original PostgreSQL files are not converted automatically.
-
-Open `APP_URL` (or `http://server-address:SUBBOOST_PORT`) and complete local administrator setup when prompted.
-
-Useful operations:
-
-```bash
-# Inspect status and application logs
-docker compose ps
-docker compose logs -f app
-
-# Update source and rebuild
-git pull
-COMPOSE_BAKE=true docker compose up -d --build
-```
-
-The first build downloads base images and npm dependencies, so it naturally takes longer. Later builds reuse Docker's dependency layer as long as package manifests and the Dockerfile do not change.
+Deployment steps, environment variables, and the adjustable egress probing settings (result TTL, per-attempt timeout,
+concurrency, nodes per run) are documented in [docs/deployment.md](docs/deployment.md). The image ships working
+defaults, so enabling country groups needs no extra configuration; the same page records the DB-IP Lite attribution.
 
 ## Development and verification
 

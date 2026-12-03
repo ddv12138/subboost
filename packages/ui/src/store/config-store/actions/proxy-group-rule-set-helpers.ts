@@ -17,7 +17,8 @@ import type {
   RuleSetBehavior,
 } from "@subboost/core/types/config";
 import type { ParsedNode } from "@subboost/core/types/node";
-import { buildCountryGroupNameRecord } from "../country-groups";
+import { resolveCountryGroupNameRecord } from "@subboost/core/country-groups";
+import type { DialerProxyGroup } from "@subboost/core/types/template-config";
 import type { RuleSetDraft } from "../definitions";
 
 export function normalizeRuleSetDraft(rule: RuleSetDraft): RuleSetDraft | null {
@@ -97,10 +98,11 @@ export function getCountryContainerId(country: string): string {
 export function getStateCountryGroupNameRecord(state: {
   nodes?: ParsedNode[];
   customProxyGroups?: CustomProxyGroup[];
+  dialerProxyGroups?: DialerProxyGroup[];
   proxyGroupNameOverrides?: Record<string, string>;
   countryGroups?: CountryGroupsConfig;
 }): Record<string, string> {
-  return buildCountryGroupNameRecord({
+  return resolveCountryGroupNameRecord({
     countryGroups: state.countryGroups,
     reservedNames: [
       ...(state.nodes ?? []).map((node) => (typeof node?.name === "string" ? node.name : "")).filter(Boolean),
@@ -108,6 +110,11 @@ export function getStateCountryGroupNameRecord(state: {
         resolveProxyGroupModuleName(module, state.proxyGroupNameOverrides?.[module.id])
       ),
       ...(state.customProxyGroups ?? [])
+        .filter((group) => group && group.enabled !== false)
+        .map((group) => (typeof group.name === "string" ? group.name.trim() : ""))
+        .filter(Boolean),
+      // 中转组名同样被占用，冲突规则必须与生成器一致
+      ...(state.dialerProxyGroups ?? [])
         .filter((group) => group && group.enabled !== false)
         .map((group) => (typeof group.name === "string" ? group.name.trim() : ""))
         .filter(Boolean),

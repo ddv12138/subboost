@@ -126,6 +126,7 @@ export function ProxyGroupsCustomRules() {
     proxyGroupNameOverrides,
     countryGroups,
     nodes = [],
+    dialerProxyGroups = [],
   } = useConfigStore();
 
   const [newRuleType, setNewRuleType] =
@@ -157,9 +158,10 @@ export function ProxyGroupsCustomRules() {
         countryGroups,
         nodes,
         customProxyGroups,
+        dialerProxyGroups,
         proxyGroupNameOverrides,
       }),
-    [countryGroups, customProxyGroups, nodes, proxyGroupNameOverrides],
+    [countryGroups, customProxyGroups, dialerProxyGroups, nodes, proxyGroupNameOverrides],
   );
 
   const targetChoices = React.useMemo(

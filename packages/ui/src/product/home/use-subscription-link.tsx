@@ -8,7 +8,14 @@ import {
   type SubscriptionSource,
   type DialerProxyGroup,
 } from "@subboost/ui/store/config-store";
-import type { BuiltinRuleEdits, CustomRule, CustomProxyGroup, CustomRuleSet, SpeedTestConfig } from "@subboost/core/types/config";
+import type {
+  BuiltinRuleEdits,
+  CountryGroupsConfig,
+  CustomRule,
+  CustomProxyGroup,
+  CustomRuleSet,
+  SpeedTestConfig,
+} from "@subboost/core/types/config";
 import type { User } from "@subboost/ui/store/user-store";
 import { useConfigStore } from "@subboost/ui/store/config-store";
 import { captureAuthConfigHandoff } from "@subboost/ui/store/config-store/auth-handoff";
@@ -90,6 +97,7 @@ type Options = {
   cnIpNoResolve: boolean;
   experimentalCnUseCnRuleSet: boolean;
   speedTest: SpeedTestConfig;
+  countryGroups: CountryGroupsConfig;
 };
 
 export function useSubscriptionLink({
@@ -125,6 +133,7 @@ export function useSubscriptionLink({
   cnIpNoResolve,
   experimentalCnUseCnRuleSet,
   speedTest,
+  countryGroups,
 }: Options) {
   const autoUpdatePolicy = React.useMemo(
     () =>
@@ -398,6 +407,7 @@ export function useSubscriptionLink({
             cnIpNoResolve,
             experimentalCnUseCnRuleSet,
             speedTest,
+            countryGroups,
             autoSelectStrategy: "url-test",
           },
         };
@@ -493,6 +503,7 @@ export function useSubscriptionLink({
     testInterval,
     testUrl,
     speedTest,
+    countryGroups,
     trackSubscriptionMutation,
   ]);
 

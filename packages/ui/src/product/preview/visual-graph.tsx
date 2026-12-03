@@ -363,7 +363,8 @@ export function VisualGraph() {
       .sort((a, b) => a.order - b.order);
   }, [enabledDialerProxyGroups.length, displayGroups]);
 
-  if (nodes.length === 0) {
+  // 只有 proxy-providers 来源时没有内联节点，但仍然会生成代理组，此时也要展示分组关系图
+  if (finalNodes.length === 0 && displayGroups.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-white/50">
         <Network className="h-12 w-12 mb-3 opacity-50" />

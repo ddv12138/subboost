@@ -14,6 +14,8 @@ import { Button } from "@subboost/ui/components/ui/button";
 import { Switch } from "@subboost/ui/components/ui/switch";
 import { toast } from "@subboost/ui/components/ui/toaster";
 import { formatDateTimeInBeijing } from "@subboost/core/time/beijing";
+import { createEgressIdentityResolver } from "@subboost/core/egress/identity";
+import type { NodeEgressReadOptions } from "@subboost/core/country-groups";
 import type { CountryGroupsConfig } from "@subboost/core/types/config";
 import { useConfigStore } from "@subboost/ui/store/config-store";
 import {
@@ -58,9 +60,14 @@ export function ProxyGroupsCountryGroups() {
   });
 
   const settings = countryGroups ?? DEFAULT_COUNTRY_GROUPS;
+  // 可用节点数必须与生成结果一致：按同一套有效期与连接身份规则过滤出口结果
+  const egressContext = React.useMemo<NodeEgressReadOptions>(() => {
+    const resolveIdentityKey = createEgressIdentityResolver({ nodes, dialerProxyGroups });
+    return { now: Date.now(), resolveIdentityKey };
+  }, [dialerProxyGroups, nodes]);
   const rows = React.useMemo(
-    () => listCountryGroupRows({ nodes, sources, config: settings }),
-    [nodes, sources, settings]
+    () => listCountryGroupRows({ nodes, sources, config: settings, egress: egressContext }),
+    [egressContext, nodes, sources, settings]
   );
   const latestCheckedAt = React.useMemo(
     () => getLatestCountryEgressCheckedAt(nodes, sources),

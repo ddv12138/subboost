@@ -1,4 +1,5 @@
 import type { GenerateOptions } from "@subboost/core/generator";
+import type { NodeEgressReadOptions } from "@subboost/core/country-groups";
 import { normalizePersistedRuleOrder } from "@subboost/core/generator/rules";
 import type { DialerProxyGroup } from "@subboost/core/types/template-config";
 import type { ParsedNode } from "@subboost/core/types/node";
@@ -235,6 +236,8 @@ export function buildGenerateOptionsFromConfig(
   opts: {
     nodes: ParsedNode[];
     proxyProviders?: Record<string, unknown>;
+    /** 出口结果的有效期与时间基准；服务端用部署配置覆盖默认的 24 小时。 */
+    egress?: NodeEgressReadOptions;
   }
 ): GenerateOptions {
   const config = rawConfig;
@@ -345,5 +348,6 @@ export function buildGenerateOptionsFromConfig(
     ...(proxyGroupNameOverrides ? { proxyGroupNameOverrides } : {}),
     ...(proxyGroupOrder ? { proxyGroupOrder } : {}),
     ...(speedTest ? { speedTest } : {}),
+    ...(opts.egress ? { countryEgress: opts.egress } : {}),
   }, config.sources);
 }

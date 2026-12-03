@@ -41,9 +41,12 @@ const infoNode = node("剩余流量：100 GB", { status: "ok", country: "hk", ch
 
 const nodes = [tokyo, osaka, losAngeles, brazil, unknown, fromPausedSource, infoNode];
 
+// 出口结果按有效期判断是否算已确认，测试用固定时间避免依赖系统时钟
+const NOW = 10_000;
+
 describe("listCountryGroupRows", () => {
   it("offers every shared country preset and never offers other", () => {
-    const rows = listCountryGroupRows({ nodes: [], sources: [] });
+    const rows = listCountryGroupRows({ nodes: [], sources: [], egress: { now: NOW } });
 
     expect(rows.map((row) => row.country)).toEqual(
       COUNTRY_GROUP_PRESETS.map((preset) => preset.id)
@@ -55,7 +58,7 @@ describe("listCountryGroupRows", () => {
   });
 
   it("counts the nodes whose last egress result matches each country", () => {
-    const rows = listCountryGroupRows({ nodes, sources });
+    const rows = listCountryGroupRows({ nodes, sources, egress: { now: NOW } });
     const countOf = (country: string) =>
       rows.find((row) => row.country === country)?.nodeCount ?? 0;
 
@@ -70,6 +73,7 @@ describe("listCountryGroupRows", () => {
       nodes: [],
       sources: [],
       config: { enabled: true, countries: ["jp", "us"] },
+      egress: { now: NOW },
     });
 
     expect(new Set(rows.filter((row) => row.selected).map((row) => row.country))).toEqual(
@@ -78,7 +82,7 @@ describe("listCountryGroupRows", () => {
   });
 
   it("defaults to nothing selected", () => {
-    const rows = listCountryGroupRows({ nodes: [], sources: [] });
+    const rows = listCountryGroupRows({ nodes: [], sources: [], egress: { now: NOW } });
 
     expect(rows.every((row) => row.selected)).toBe(false);
   });

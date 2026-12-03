@@ -80,6 +80,26 @@ describe("applyEgressResults", () => {
     });
   });
 
+  it("stores the connection identity returned by the probe so the next failure keeps the result", () => {
+    useConfigStore.setState({ ...structuredClone(initialState), nodes: [node("东京落地")] });
+
+    useConfigStore.getState().applyEgressResults([
+      {
+        name: "东京落地",
+        ip: "203.0.113.7",
+        country: "jp",
+        family: "ipv4",
+        status: "ok",
+        checkedAt: 1000,
+        attemptedAt: 1000,
+        error: null,
+        identityKey: "identity-key-1",
+      },
+    ]);
+
+    expect(egressOf("东京落地")).toMatchObject({ status: "ok", identityKey: "identity-key-1" });
+  });
+
   it("clears a previous measurement that no longer applies", () => {
     useConfigStore.setState({
       ...structuredClone(initialState),

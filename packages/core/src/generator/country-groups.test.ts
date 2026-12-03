@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import { generateClashConfig, generateClashConfigResult } from "./index";
 import { buildGeneratedRuleEntries } from "./rules";
 import { generateProxyGroups } from "./proxy-groups";
+import { buildEgressIdentityKey } from "@subboost/core/egress/identity";
 import type { CustomProxyGroup } from "@subboost/core/types/config";
 import type { ParsedNode } from "@subboost/core/types/node";
+
+const HOUR = 60 * 60 * 1000;
+const NOW = Date.UTC(2026, 0, 10, 12, 0, 0);
 
 function ssNode(name: string, patch: Record<string, unknown> = {}): ParsedNode {
   return {
@@ -18,7 +22,10 @@ function ssNode(name: string, patch: Record<string, unknown> = {}): ParsedNode {
 }
 
 function withEgress(node: ParsedNode, egress: { country?: string; status?: string }): ParsedNode {
-  return { ...node, _meta: { egress } } as unknown as ParsedNode;
+  return {
+    ...node,
+    _meta: { egress: { checkedAt: NOW, attemptedAt: NOW, ...egress } },
+  } as unknown as ParsedNode;
 }
 
 function withLatency(node: ParsedNode, latency: number): ParsedNode {
@@ -42,6 +49,7 @@ const baseOptions = {
   testUrl: "https://probe.example.com/204",
   testInterval: 120,
   enabledModules: ["select", "auto", "ad", "global", "final"],
+  countryEgress: { now: NOW },
 };
 
 describe("country group generator", () => {
@@ -130,6 +138,75 @@ describe("country group generator", () => {
     expect(groups.find((group) => group.name === "🇺🇸 美国自动 (2)")?.proxies).toEqual(["US 01"]);
   });
 
+  it("keeps expired or identity-mismatched observations out of country groups", () => {
+    const moved = {
+      ...usNode("Moved 01"),
+      _meta: {
+        egress: {
+          status: "ok",
+          country: "us",
+          checkedAt: NOW - HOUR,
+          attemptedAt: NOW - HOUR,
+          identityKey: buildEgressIdentityKey({ ...ssNode("Moved 01"), password: "old-secret" }),
+        },
+      },
+    } as unknown as ParsedNode;
+    const expired = {
+      ...usNode("Expired 01"),
+      _meta: {
+        egress: { status: "ok", country: "us", checkedAt: NOW - 25 * HOUR, attemptedAt: NOW - 25 * HOUR },
+      },
+    } as unknown as ParsedNode;
+
+    const result = generateClashConfigResult({
+      countryEgress: { now: NOW },
+      nodes: [usNode("US 01"), moved, expired],
+      userConfig: { dnsYaml: "", countryGroups: { enabled: true, countries: ["us"] } },
+    });
+
+    expect(result.proxyGroups.find((group) => group.name === "🇺🇸 美国自动")?.proxies).toEqual(["US 01"]);
+  });
+
+  it("only adds country groups to 节点选择 instead of every module group", () => {
+    const groups = generateProxyGroups({
+      ...baseOptions,
+      nodes: [usNode("US 01"), jpNode("JP 01")],
+      countryGroups: { enabled: true, countries: ["us", "jp"] },
+    });
+
+    expect(groups.find((group) => group.name === "🚀 节点选择")?.proxies).toEqual(
+      expect.arrayContaining(["🇺🇸 美国自动", "🇯🇵 日本自动"])
+    );
+    for (const name of ["🛑 广告拦截", "🌍 非中国", "🐟 漏网之鱼"]) {
+      expect(groups.find((group) => group.name === name)?.proxies ?? []).not.toEqual(
+        expect.arrayContaining(["🇺🇸 美国自动", "🇯🇵 日本自动"])
+      );
+    }
+  });
+
+  it("reserves dialer group names so country groups never collide with them", () => {
+    const result = generateClashConfigResult({
+      nodes: [usNode("US 01"), { ...ssNode("Relay 01") }],
+      dialerProxyGroups: [
+        {
+          id: "dialer-1",
+          name: "🇺🇸 美国自动",
+          type: "select",
+          relayNodes: ["Relay 01"],
+          targetNodes: ["US 01"],
+        },
+      ],
+      countryEgress: { now: NOW },
+      userConfig: { dnsYaml: "", countryGroups: { enabled: true, countries: ["us"] } },
+    });
+
+    expect(result.countryGroupNames).toEqual({ us: "🇺🇸 美国自动 (2)" });
+    expect(result.proxyGroups.map((group) => group.name)).toEqual(
+      expect.arrayContaining(["🇺🇸 美国自动", "🇺🇸 美国自动 (2)"])
+    );
+    expect(result.proxyGroups.find((group) => group.name === "🇺🇸 美国自动 (2)")?.type).toBe("url-test");
+  });
+
   it("generates an empty country group as a select group containing only REJECT", () => {
     const groups = generateProxyGroups({
       ...baseOptions,
@@ -202,6 +279,7 @@ describe("country group generator", () => {
 
   it("keeps selected-country nodes in the output beyond the global speed-test cap", () => {
     const config = generateClashConfig({
+      countryEgress: { now: NOW },
       nodes: [
         withLatency(usNode("US 01"), 400),
         withLatency(ssNode("HK 01"), 10),
@@ -222,6 +300,7 @@ describe("country group generator", () => {
 
   it("returns the final output nodes, groups, targets, and country names for previews", () => {
     const result = generateClashConfigResult({
+      countryEgress: { now: NOW },
       nodes: [
         withLatency(usNode("US 01"), 400),
         withLatency(ssNode("HK 01"), 10),
@@ -257,6 +336,7 @@ describe("country group generator", () => {
 
   it("keeps the global cap when country groups are disabled", () => {
     const config = generateClashConfig({
+      countryEgress: { now: NOW },
       nodes: [withLatency(usNode("US 01"), 400), withLatency(ssNode("HK 01"), 10)],
       userConfig: {
         dnsYaml: "",
@@ -285,6 +365,7 @@ describe("country group rule targets", () => {
 
   it("resolves a country rule target to the current generated group name", () => {
     const config = generateClashConfig({
+      countryEgress: { now: NOW },
       nodes: [jpNode("JP 01")],
       userConfig: ruleConfig({ customRules: [customRule({ kind: "country", country: "jp" })] }),
     });
@@ -294,6 +375,7 @@ describe("country group rule targets", () => {
 
   it("resolves the country target to the generated name even when it carries a collision suffix", () => {
     const config = generateClashConfig({
+      countryEgress: { now: NOW },
       nodes: [jpNode("🇯🇵 日本自动")],
       userConfig: ruleConfig({ customRules: [customRule({ kind: "country", country: "jp" })] }),
     });
@@ -303,6 +385,7 @@ describe("country group rule targets", () => {
 
   it("resolves country targets for custom rule sets and built-in rule edits", () => {
     const config = generateClashConfig({
+      countryEgress: { now: NOW },
       nodes: [jpNode("JP 01")],
       customRuleSets: [
         {
@@ -323,6 +406,7 @@ describe("country group rule targets", () => {
 
   it("generates REJECT for a country that is not enabled", () => {
     const config = generateClashConfig({
+      countryEgress: { now: NOW },
       nodes: [jpNode("JP 01"), usNode("US 01")],
       userConfig: ruleConfig({
         countryGroups: { enabled: true, countries: ["us"] },
@@ -341,6 +425,7 @@ describe("country group rule targets", () => {
       customRules,
     });
     const disabled = generateClashConfig({
+      countryEgress: { now: NOW },
       nodes: [jpNode("JP 01")],
       userConfig: userConfig as never,
     });
@@ -349,6 +434,7 @@ describe("country group rule targets", () => {
     expect(customRules[0].target).toEqual({ kind: "country", country: "jp" });
 
     const reEnabled = generateClashConfig({
+      countryEgress: { now: NOW },
       nodes: [jpNode("JP 01")],
       userConfig: { ...userConfig, countryGroups: { enabled: true, countries: ["jp"] } } as never,
     });

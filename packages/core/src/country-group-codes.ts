@@ -34,3 +34,20 @@ export function normalizeCountryGroupCountry(value: unknown): CountryGroupCountr
   if (!isCountryGroupCountry(value)) return null;
   return value.trim().toLowerCase() as CountryGroupCountry;
 }
+
+/**
+ * 出口判定返回的国家码到国家组代码的别名。
+ *
+ * GeoIP 数据库使用 ISO 3166-1 的 `GB`，而地区预设与国家组代码沿用 `uk`；
+ * 国家组代码保持不变，只在这里把观测结果映射到同一份预设。
+ */
+const COUNTRY_GROUP_COUNTRY_ALIASES: Record<string, CountryGroupCountry> = { gb: "uk" };
+
+/**
+ * 把出口观测得到的国家码映射到国家组代码；不在 11 个预设内的国家返回 null。
+ */
+export function normalizeObservedCountry(value: unknown): CountryGroupCountry | null {
+  const raw = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (!raw) return null;
+  return COUNTRY_GROUP_COUNTRY_ALIASES[raw] ?? normalizeCountryGroupCountry(raw);
+}

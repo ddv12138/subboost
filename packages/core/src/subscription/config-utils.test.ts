@@ -851,4 +851,16 @@ describe("subscription config country groups", () => {
 
     expect(options.userConfig?.customRules?.map((rule) => rule.value)).toEqual(["ok.example.com"]);
   });
+
+  it("passes the deployment egress settings into the generator", () => {
+    const options = buildGenerateOptionsFromConfig(
+      { countryGroups: { enabled: true, countries: ["jp"] } },
+      {
+        nodes: [countryNode("JP 01", "jp")],
+        egress: { now: 1000, ttlMs: 48 * 60 * 60 * 1000 },
+      }
+    );
+
+    expect(options.countryEgress).toEqual({ now: 1000, ttlMs: 48 * 60 * 60 * 1000 });
+  });
 });

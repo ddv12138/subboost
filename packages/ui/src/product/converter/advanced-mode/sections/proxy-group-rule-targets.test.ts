@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildCountryGroupNameMap,
+  buildCountryGroupRuleTargets,
   buildManualRuleTargets,
   buildRuleTargetChoices,
   describeRuleTarget,
@@ -77,5 +79,28 @@ describe("proxy group rule targets", () => {
     expect(
       buildRuleTargetChoices([{ kind: "country", id: "jp", name: "🇯🇵 日本自动" }])
     ).toEqual([{ value: "country:jp", label: "🇯🇵 日本自动", kind: "country" }]);
+  });
+
+  it("reserves dialer group names so country group targets match the generated groups", () => {
+    const options = {
+      countryGroups: { enabled: true, countries: ["us" as const] },
+      nodes: [] as any[],
+      customProxyGroups: [],
+      dialerProxyGroups: [
+        {
+          id: "dialer-1",
+          name: "🇺🇸 美国自动",
+          type: "select" as const,
+          relayNodes: [],
+          targetNodes: [],
+        },
+      ],
+      proxyGroupNameOverrides: {},
+    };
+
+    expect(buildCountryGroupNameMap(options)).toEqual({ us: "🇺🇸 美国自动 (2)" });
+    expect(buildCountryGroupRuleTargets(options)).toEqual([
+      { kind: "country", id: "us", name: "🇺🇸 美国自动 (2)" },
+    ]);
   });
 });

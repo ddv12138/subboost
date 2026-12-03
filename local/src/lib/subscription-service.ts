@@ -19,6 +19,13 @@ import {
   type SavedSource,
   type RefreshNodeSnapshotResult,
 } from "@subboost/server-core/subscription";
+import { normalizeCountryGroupsConfig } from "@subboost/core/country-groups";
+import {
+  collectCountryGroupRuleReferences,
+  findCountryGroupRuleReferences,
+  formatCountryGroupRemovalBlockedReason,
+} from "@subboost/core/country-group-rule-references";
+import { resolveEgressProbeEnvConfig } from "@subboost/server-core/egress";
 import { decryptJson, decryptJsonObject, encryptJson } from "./crypto";
 import { getAppUrl } from "./env";
 import { prisma } from "./prisma";
@@ -127,6 +134,33 @@ function buildLocalSubscriptionConfig(
   );
 }
 
+/**
+ * 阻止在服务端删除仍被规则引用的国家。
+ *
+ * 界面已经会拦截这种操作，但直接调用接口同样要拒绝，否则规则目标会在生成时变成 REJECT。
+ */
+function assertCountryRemovalsAreUnreferenced(
+  currentConfig: Record<string, unknown>,
+  nextConfig: Record<string, unknown>
+): void {
+  const current = normalizeCountryGroupsConfig(currentConfig.countryGroups);
+  const next = new Set(normalizeCountryGroupsConfig(nextConfig.countryGroups).countries);
+  const removed = current.countries.filter((country) => !next.has(country));
+  if (removed.length === 0) return;
+
+  const references = collectCountryGroupRuleReferences({
+    customRules: nextConfig.customRules as never,
+    customRuleSets: nextConfig.customRuleSets as never,
+    builtinRuleEdits: nextConfig.builtinRuleEdits as never,
+  });
+  for (const country of removed) {
+    const matched = findCountryGroupRuleReferences(references, country);
+    if (matched.length > 0) {
+      throw new Error(formatCountryGroupRemovalBlockedReason(country, matched));
+    }
+  }
+}
+
 export function readSubscriptionSecrets(row: SubscriptionRow) {
   return {
     urls: decryptJson<string[]>(row.encryptedUrls, []),
@@ -226,6 +260,7 @@ export async function updateSubscription(ownerId: string, id: string, body: unkn
   let nextConfig = currentSecrets.config;
   if (hasConfig) {
     nextConfig = buildLocalSubscriptionConfig(body, currentSecrets.config);
+    assertCountryRemovalsAreUnreferenced(currentSecrets.config, nextConfig);
     data.encryptedConfig = encryptJson(nextConfig);
   }
   if ("subscriptionInfo" in body) {
@@ -414,6 +449,8 @@ export async function generateSubscriptionYaml(token: string): Promise<Generated
     buildGenerateOptionsFromConfig(secrets.config, {
       nodes: secrets.nodes,
       proxyProviders,
+      // 生成时按部署配置的有效期判断出口结果是否仍算已确认
+      egress: { now: Date.now(), ttlMs: resolveEgressProbeEnvConfig().observation.ttlMs },
     })
   );
   await prisma.subscription.update({ where: { id: row.id }, data: { lastAccessedAt: new Date() } });

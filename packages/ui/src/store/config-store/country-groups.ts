@@ -12,6 +12,7 @@ import {
   normalizeCountryGroupsConfig,
   readNodeEgressCountry,
   resolveCountryGroupNameRecord,
+  type NodeEgressReadOptions,
 } from "@subboost/core/country-groups";
 import {
   collectCountryGroupRuleReferences,
@@ -37,6 +38,8 @@ export interface CountryGroupRowsOptions {
   nodes: readonly ParsedNode[];
   sources: unknown;
   config?: CountryGroupsConfig | null;
+  /** 出口结果的有效期与连接身份判断；与生成器使用同一套规则，保证可用节点数与实际分组一致。 */
+  egress?: NodeEgressReadOptions;
 }
 
 /**
@@ -45,7 +48,7 @@ export interface CountryGroupRowsOptions {
 export function listCountryGroupRows(options: CountryGroupRowsOptions): CountryGroupCountryRow[] {
   const config = normalizeCountryGroupsConfig(options.config);
   const selected = new Set<CountryGroupCountry>(config.countries);
-  const counts = countCountryGroupNodes(options.nodes, options.sources);
+  const counts = countCountryGroupNodes(options.nodes, options.sources, options.egress);
 
   return COUNTRY_GROUP_PRESETS.map((preset) => ({
     country: preset.id,
@@ -63,12 +66,13 @@ export function listCountryGroupRows(options: CountryGroupRowsOptions): CountryG
  */
 export function countCountryGroupNodes(
   nodes: readonly ParsedNode[],
-  sources: unknown
+  sources: unknown,
+  egress: NodeEgressReadOptions = {}
 ): Map<CountryGroupCountry, number> {
   const counts = new Map<CountryGroupCountry, number>();
   for (const node of filterEnabledSourceNodes([...nodes], sources)) {
     if (isSubscriptionInfoNodeName(node.name)) continue;
-    const country = readNodeEgressCountry(node);
+    const country = readNodeEgressCountry(node, egress);
     if (!country) continue;
     counts.set(country, (counts.get(country) ?? 0) + 1);
   }
@@ -172,24 +176,14 @@ export function buildCountryGroupRuleTargetOptions(options: {
   countryGroups?: CountryGroupsConfig | null;
   reservedNames?: Iterable<string>;
 }): CountryGroupRuleTargetOption[] {
-  const record = buildCountryGroupNameRecord(options);
+  const record = resolveCountryGroupNameRecord({
+    countryGroups: options.countryGroups ?? undefined,
+    reservedNames: options.reservedNames,
+  });
   return Object.entries(record).map(([country, name]) => ({
     country: country as CountryGroupCountry,
     name,
   }));
-}
-
-/**
- * 「国家代码 → 生成的组名」映射，供规则目标解析使用。
- */
-export function buildCountryGroupNameRecord(options: {
-  countryGroups?: CountryGroupsConfig | null;
-  reservedNames?: Iterable<string>;
-}): Record<string, string> {
-  return resolveCountryGroupNameRecord({
-    countryGroups: options.countryGroups ?? undefined,
-    reservedNames: options.reservedNames,
-  });
 }
 
 /**

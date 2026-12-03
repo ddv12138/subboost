@@ -18,6 +18,24 @@ export function createLocalScheduler(dependencies: LocalSchedulerDependencies): 
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastRuleIndexCheckAt: number | undefined;
+  let egressSweepInFlight = false;
+
+  /**
+   * 出口检测在后台执行：不等待结果，所以本轮的剩余工作与下一轮自动更新都不会被拖慢。
+   * 上一轮还没结束时直接跳过本轮，避免多轮探测叠加。
+   */
+  function triggerEgressSweep(): void {
+    const runEgressSweep = dependencies.runEgressSweep;
+    if (!runEgressSweep || stopped || egressSweepInFlight) return;
+    egressSweepInFlight = true;
+    void Promise.resolve()
+      .then(() => runEgressSweep())
+      .then((result) => logger.info("[local-scheduler] egress sweep completed", result))
+      .catch((error) => logger.error("[local-scheduler] egress sweep failed", error))
+      .finally(() => {
+        egressSweepInFlight = false;
+      });
+  }
 
   async function runCycle(): Promise<void> {
     if (stopped) return;
@@ -41,14 +59,7 @@ export function createLocalScheduler(dependencies: LocalSchedulerDependencies): 
       logger.error("[local-scheduler] subscription sweep failed", error);
     }
 
-    if (!stopped && dependencies.runEgressSweep) {
-      try {
-        const result = await dependencies.runEgressSweep();
-        logger.info("[local-scheduler] egress sweep completed", result);
-      } catch (error) {
-        logger.error("[local-scheduler] egress sweep failed", error);
-      }
-    }
+    triggerEgressSweep();
 
     if (!stopped) {
       timer = setTimeout(() => void runCycle(), SUBSCRIPTION_SWEEP_INTERVAL_MS);
